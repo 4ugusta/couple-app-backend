@@ -146,8 +146,21 @@ const verifyFirebaseIdToken = async (idToken) => {
 // Check if Firebase is initialized
 const isFirebaseInitialized = () => firebaseInitialized;
 
+// Remove the Firebase sign-in record (it holds the phone number) when an account is deleted. Missing is fine.
+const deleteFirebaseUser = async (uid) => {
+  if (!firebaseInitialized || !uid) return false;
+  try {
+    await admin.auth().deleteUser(uid);
+    return true;
+  } catch (error) {
+    if (error.code === 'auth/user-not-found') return true;
+    throw error;
+  }
+};
+
 module.exports = {
   initializeFirebase,
+  deleteFirebaseUser,
   sendPushNotification,
   sendMultiplePushNotifications,
   sendDataNotification,

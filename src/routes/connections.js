@@ -51,6 +51,7 @@ router.get('/', auth, cacheConnections, async (req, res) => {
             emoji: otherUser.currentStatus.emoji
           } : null
         },
+        togetherSince: conn.togetherSince,
         createdAt: conn.createdAt
       };
     });
@@ -395,6 +396,33 @@ router.put('/:connectionId/block', auth, async (req, res) => {
   } catch (error) {
     console.error('Block user error:', error);
     res.status(500).json({ error: 'Failed to block user' });
+  }
+});
+
+// Set the day you got together (either person in an accepted connection; not in the future).
+router.patch('/:id/together-since', auth, [
+  body('date').isISO8601()
+], async (req, res) => {
+  try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+    const date = new Date(req.body.date);
+    if (date.getTime() > Date.now()) return res.status(400).json({ error: 'The date can not be in the future' });
+    const conn = await Connection.findOne({
+      _id: req.params.id,
+      status: 'accepted',
+      $or: [{ userId: req.user._id }, { connectedUserId: req.user._id }]
+    });
+    if (!conn) return res.status(404).json({ error: 'Connection not found' });
+    conn.togetherSince = date;
+    await conn.save();
+    const otherUserId = conn.userId.toString() === req.user._id.toString() ? conn.connectedUserId : conn.userId;
+    await CacheService.invalidateConnectionPair(req.user._id.toString(), otherUserId.toString());
+    sendToUser(otherUserId.toString(), 'connection:updated', { id: conn._id, togetherSince: conn.togetherSince });
+    res.json({ id: conn._id, togetherSince: conn.togetherSince });
+  } catch (error) {
+    console.error('Set together-since error:', error);
+    res.status(500).json({ error: 'Could not save the date' });
   }
 });
 

@@ -30,6 +30,12 @@ const connectionSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
     required: true
+  },
+  // The day the two of them got together, set by either person. Drives days together,
+  // milestones and Our story (plan v4). Null until someone sets it.
+  togetherSince: {
+    type: Date,
+    default: null
   }
 }, {
   timestamps: true

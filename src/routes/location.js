@@ -8,6 +8,7 @@ const { processLocationUpdate, updateLocationSharing } = require('../services/lo
 const { cacheLocationSharing } = require('../middleware/cache');
 const { CacheService } = require('../services/cache');
 
+const { onLocation } = require('../services/trips');
 const router = express.Router();
 
 // Update location
@@ -28,6 +29,9 @@ router.post('/update', auth, [
     // Check if location sharing is enabled
     const user = await User.findById(req.user._id);
     if (!user.locationSharing.enabled) {
+      // A trip the person started shares only its distance and arrival, even with everyday sharing off.
+      const trip = await onLocation(user, latitude, longitude).catch(() => null);
+      if (trip) return res.json({ message: 'Trip updated', location: null, trip });
       return res.status(403).json({
         error: 'Location sharing is disabled',
         code: 'LOCATION_DISABLED'
@@ -41,6 +45,7 @@ router.post('/update', auth, [
       address,
       placeName
     );
+    const trip = await onLocation(user, latitude, longitude).catch((e) => { console.error('Trip check error:', e.message); return null; });
 
     res.json({
       message: 'Location updated',
@@ -52,7 +57,8 @@ router.post('/update', auth, [
         placeName: location.placeName,
         timestamp: location.timestamp,
         isVisit: location.isVisit
-      }
+      },
+      trip
     });
   } catch (error) {
     console.error('Update location error:', error);

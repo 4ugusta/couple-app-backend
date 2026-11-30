@@ -21,6 +21,9 @@ const notificationRoutes = require('./routes/notifications');
 const locationRoutes = require('./routes/location');
 const cycleRoutes = require('./routes/cycle');
 const subscriptionRoutes = require('./routes/subscription');
+const questionRoutes = require('./routes/questions');
+const togetherRoutes = require('./routes/together');
+const accountRoutes = require('./routes/account');
 
 const app = express();
 const server = http.createServer(app);
@@ -43,14 +46,7 @@ setupGraphQL(app).catch(err => {
 app.use(helmet());
 app.use(cors());
 
-// Parse JSON for all routes except Stripe webhook
-app.use((req, res, next) => {
-  if (req.originalUrl === '/api/subscription/webhook') {
-    next();
-  } else {
-    express.json()(req, res, next);
-  }
-});
+app.use(express.json({ limit: '64kb' }));
 
 app.use(express.urlencoded({ extended: true }));
 
@@ -70,7 +66,10 @@ app.use('/api/status', statusRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/location', locationRoutes);
 app.use('/api/cycle', cycleRoutes);
+app.use('/api/questions', questionRoutes);
 app.use('/api/subscription', subscriptionRoutes);
+app.use('/api/together', togetherRoutes);
+app.use('/', accountRoutes);
 
 // 404 handler
 app.use((req, res) => {

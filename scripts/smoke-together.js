@@ -1,0 +1,67 @@
+// Smoke test for the 30 Nov 2026 server features against a throwaway database:
+//   MONGODB_URI=mongodb://127.0.0.1:27031/pulse_smoke JWT_SECRET=x node scripts/smoke-together.js
+// Starts the app, makes two paired users, and calls every new route. Exits non-zero on the first failure.
+process.env.PORT = process.env.PORT || '3999';
+process.env.UPSTASH_REDIS_REST_URL = '';
+const assert = require('assert');
+const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
+
+(async () => {
+  require('../src/app');
+  await new Promise((r) => setTimeout(r, 1500));
+  const User = require('../src/models/User');
+  const Connection = require('../src/models/Connection');
+  await mongoose.connection.db.dropDatabase();
+  const a = await User.create({ name: 'Aarav', phone: '+910000000001', isVerified: true });
+  const m = await User.create({ name: 'Meera', phone: '+910000000002', isVerified: true });
+  await Connection.create({ userId: a._id, connectedUserId: m._id, type: 'partner', status: 'accepted', initiatedBy: a._id, togetherSince: new Date(Date.now() - 400 * 86400000) });
+  const tok = (u) => jwt.sign({ userId: u._id.toString() }, process.env.JWT_SECRET, { expiresIn: '1h' });
+  const base = `http://127.0.0.1:${process.env.PORT}`;
+  const call = async (u, method, path, body) => {
+    const r = await fetch(base + path, { method, headers: { authorization: `Bearer ${tok(u)}`, 'content-type': 'application/json', 'x-app-version': '9.9.9' }, body: body ? JSON.stringify(body) : undefined });
+    const text = await r.text();
+    let json; try { json = JSON.parse(text); } catch { json = text; }
+    return { status: r.status, json };
+  };
+  let r;
+  r = await call(a, 'GET', '/api/together');
+  assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(r.json.days, 400); assert.equal(r.json.partner.name, 'Meera');
+  r = await call(a, 'PUT', '/api/together/mood', { key: 'missing_you' }); assert.equal(r.status, 200); assert.equal(r.json.mood.label, 'Missing you');
+  r = await call(m, 'GET', '/api/together'); assert.equal(r.json.partner.mood.key, 'missing_you');
+  r = await call(a, 'PUT', '/api/together/mood', { key: 'grumpy' }); assert.equal(r.status, 400);
+  r = await call(a, 'POST', '/api/together/heartbeat', { pattern: [120, 80, 120, 600] }); assert.equal(r.status, 201);
+  r = await call(a, 'POST', '/api/together/notes', { text: 'Thinking of you' }); assert.equal(r.status, 201);
+  r = await call(a, 'POST', '/api/together/notes', {}); assert.equal(r.status, 400);
+  r = await call(m, 'GET', '/api/together'); assert.equal(r.json.note.text, 'Thinking of you');
+  r = await call(a, 'GET', '/api/together/ideas?filter=apart'); assert.equal(r.status, 200); assert.ok(r.json.ideas.every((i) => i.kind === 'apart'));
+  r = await call(a, 'POST', '/api/together/ideas/stargaze/like', { liked: true }); assert.equal(r.json.match, false);
+  r = await call(m, 'POST', '/api/together/ideas/stargaze/like', { liked: true }); assert.equal(r.json.match, true);
+  r = await call(m, 'POST', '/api/together/ideas/picnic/like', { liked: true });
+  r = await call(a, 'GET', '/api/together/ideas/matches'); assert.deepEqual(r.json.ideas.map((i) => i.id), ['stargaze']);
+  r = await call(a, 'POST', '/api/together/ideas/nope/like', { liked: true }); assert.equal(r.status, 400);
+  const at = new Date(Date.now() + 3 * 86400000).toISOString();
+  r = await call(a, 'POST', '/api/together/plans', { title: 'Stargaze from two cities', at, ideaId: 'stargaze' }); assert.equal(r.status, 201);
+  const planId = r.json.plan.id;
+  r = await call(m, 'GET', '/api/together/plans'); assert.equal(r.json.plans.length, 1);
+  r = await call(a, 'POST', '/api/together/plans', { title: 'Past', at: '2020-01-01T00:00:00Z' }); assert.equal(r.status, 400);
+  r = await call(a, 'GET', '/api/together/story'); assert.equal(r.json.story.heartbeats, 1); assert.equal(r.json.story.notes, 1);
+  r = await call(a, 'GET', '/api/together/export'); assert.equal(r.status, 200); assert.equal(r.json.notes[0].by, 'me');
+  r = await call(m, 'DELETE', `/api/together/plans/${planId}`); assert.equal(r.status, 200);
+  await User.updateOne({ _id: a._id }, { $set: { 'locationSharing.enabled': true } });
+  r = await call(a, 'POST', '/api/together/trip', { label: 'Home', latitude: 28.6139, longitude: 77.2090, radius: 150 }); assert.equal(r.status, 201, JSON.stringify(r.json));
+  r = await call(m, 'GET', '/api/together/trip'); assert.equal(r.json.theirs.label, 'Home');
+  r = await call(a, 'POST', '/api/location/update', { latitude: 28.6239, longitude: 77.2090 }); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.ok(r.json.trip.distance > 1000); assert.equal(r.json.trip.arrived, false);
+  r = await call(a, 'POST', '/api/location/update', { latitude: 28.6140, longitude: 77.2091 }); assert.equal(r.json.trip.arrived, true);
+  r = await call(a, 'GET', '/api/together/trip'); assert.equal(r.json.mine, null);
+  r = await call(a, 'GET', '/api/subscription/plans'); assert.equal(r.json.productId, 'pulse_premium');
+  r = await call(a, 'POST', '/api/subscription/play/verify', { purchaseToken: 'x'.repeat(40), productId: 'pulse_premium' }); assert.equal(r.status, 503);
+  r = await fetch(base + '/account-deletion'); assert.equal(r.status, 200); assert.ok((await r.text()).includes('Delete your Pulse account'));
+  r = await call(m, 'DELETE', '/api/account'); assert.equal(r.status, 200);
+  assert.equal(await User.countDocuments({ _id: m._id }), 0);
+  assert.equal(await Connection.countDocuments({}), 0);
+  r = await call(a, 'GET', '/api/together'); assert.equal(r.status, 404);
+  console.log('smoke: all together, premium and deletion checks passed');
+  await mongoose.connection.db.dropDatabase();
+  process.exit(0);
+})().catch((e) => { console.error('smoke FAILED:', e.message); process.exit(1); });

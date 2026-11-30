@@ -1,2 +1,4 @@
 node_modules
 .env
+# Resource IDs and the server address; this repository is public
+deploy/state.json

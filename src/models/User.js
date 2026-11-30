@@ -94,6 +94,16 @@ const userSchema = new mongoose.Schema({
     enabled: { type: Boolean, default: false },
     shareWith: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }]
   },
+  // A mood the other person sees beside the status (plan v4): a key from MOODS, until a time or until changed.
+  mood: {
+    key: { type: String, default: null },
+    until: { type: Date, default: null },
+    at: { type: Date, default: null }
+  },
+  // Premium through Google Play Billing (since 30 Nov 2026; Stripe is gone from the app).
+  premiumUntil: { type: Date, default: null },
+  playPurchaseToken: { type: String, default: null },
+  playProductId: { type: String, default: null },
   fcmToken: {
     type: String,
     default: null

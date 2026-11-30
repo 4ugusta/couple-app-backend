@@ -1,10 +1,13 @@
 const { Redis } = require('@upstash/redis');
 
 // Initialize Upstash Redis client
-const redis = new Redis({
-  url: process.env.UPSTASH_REDIS_REST_URL,
-  token: process.env.UPSTASH_REDIS_REST_TOKEN,
-});
+// Without Upstash settings the cache is a quiet no-op: reads miss and writes are skipped (30 Nov 2026).
+const redis = process.env.UPSTASH_REDIS_REST_URL
+  ? new Redis({
+      url: process.env.UPSTASH_REDIS_REST_URL,
+      token: process.env.UPSTASH_REDIS_REST_TOKEN
+    })
+  : { get: async () => null, set: async () => null, del: async () => 0, keys: async () => [], scan: async () => [0, []] };
 
 // Default TTL values (in seconds)
 const TTL = {

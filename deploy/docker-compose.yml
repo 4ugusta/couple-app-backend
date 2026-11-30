@@ -1,0 +1,32 @@
+# Pulse on one EC2 instance: Caddy, the API and MongoDB, all on the instance's EBS volume. CloudFront in front
+# gives HTTPS and WebSockets to the app and reaches Caddy over HTTPS too (deploy/Caddyfile, 30 Nov 2026).
+services:
+  mongo:
+    image: mongo:7
+    restart: always
+    volumes:
+      - /opt/pulse/mongo:/data/db
+    command: ["mongod", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.4"]
+  api:
+    build: /opt/pulse/app
+    restart: always
+    env_file: /opt/pulse/env
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/pulse
+      PORT: "3000"
+    ports:
+      - "127.0.0.1:3000:3000"   # health checks on the server only; everyone else comes through Caddy
+    depends_on:
+      - mongo
+  caddy:
+    image: caddy:2.8-alpine
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /opt/pulse/Caddyfile:/etc/caddy/Caddyfile:ro
+      - /opt/pulse/caddy/data:/data
+      - /opt/pulse/caddy/config:/config
+    depends_on:
+      - api
