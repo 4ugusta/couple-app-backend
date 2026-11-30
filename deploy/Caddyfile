@@ -9,9 +9,3 @@
 pulse-origin.4ugusta.dev {
 	reverse_proxy api:3000
 }
-
-# Temporary, for the switch only: CloudFront's old origin (plain HTTP to the server's AWS name). Removed once the
-# distribution reads from pulse-origin.4ugusta.dev.
-http://ec2-15-252-89-42.ap-south-1.compute.amazonaws.com {
-	reverse_proxy api:3000
-}

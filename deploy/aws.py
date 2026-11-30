@@ -183,19 +183,20 @@ def write_env():
     if old:  # keep the JWT secrets already issued, so signed-in people stay signed in
         prev = dict(l.split('=', 1) for l in old['Parameter']['Value'].splitlines() if '=' in l)
         lines = [f'{k}={prev[k]}' if k in prev and k.startswith('JWT_') and 'SECRET' in k else f'{k}={v}' for k, v in (l.split('=', 1) for l in lines)]
-        for k in ('GOOGLE_PLAY_SERVICE_ACCOUNT',):
-            if k in prev:
-                lines.append(f'{k}={prev[k]}')
     for k in keep:
         if src.get(k):
             v = src[k]
             if len(v) >= 2 and v[0] == v[-1] and v[0] in '"\'':
                 v = v[1:-1]
             lines.append(f'{k}={v}')
+    # The Play key lives in its own parameter: with the Firebase key beside it the settings pass the 4,096
+    # characters a standard parameter holds. The server appends it to its settings at deploy.
+    lines = [l for l in lines if not l.startswith('GOOGLE_PLAY_SERVICE_ACCOUNT=')]
     sa = os.environ.get('PULSE_PLAY_SA_FILE')
     if sa:
-        lines = [l for l in lines if not l.startswith('GOOGLE_PLAY_SERVICE_ACCOUNT=')]
-        lines.append('GOOGLE_PLAY_SERVICE_ACCOUNT=' + json.dumps(json.load(open(sa)), separators=(',', ':')))
+        aws('ssm', 'put-parameter', '--name', '/pulse/play-sa', '--type', 'SecureString', '--overwrite',
+            '--value', json.dumps(json.load(open(sa)), separators=(',', ':')), parse=False)
+        print('play service account stored in /pulse/play-sa')
     aws('ssm', 'put-parameter', '--name', '/pulse/env', '--type', 'SecureString', '--overwrite', '--value', '\n'.join(lines))
     print('env', [l.split('=', 1)[0] for l in lines])
 
@@ -222,6 +223,7 @@ rm -rf /opt/pulse/app.old && (mv /opt/pulse/app /opt/pulse/app.old || true) && m
 cp /opt/pulse/app/deploy/docker-compose.yml /opt/pulse/docker-compose.yml
 cp /opt/pulse/app/deploy/Caddyfile /opt/pulse/Caddyfile && mkdir -p /opt/pulse/caddy/data /opt/pulse/caddy/config
 umask 077 && aws ssm get-parameter --name /pulse/env --with-decryption --region {REGION} --query Parameter.Value --output text > /opt/pulse/env
+if SA=$(aws ssm get-parameter --name /pulse/play-sa --with-decryption --region {REGION} --query Parameter.Value --output text 2>/dev/null); then printf 'GOOGLE_PLAY_SERVICE_ACCOUNT=%s\n' "$SA" >> /opt/pulse/env; fi; unset SA
 cd /opt/pulse && docker compose up -d --build && docker compose restart caddy
 for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3000/health && exit 0; sleep 2; done; docker logs --tail 40 pulse-api-1; exit 1
 '''
