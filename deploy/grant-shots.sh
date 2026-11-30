@@ -8,7 +8,8 @@
 #
 # The server gets its own role, pulse-shots-ec2: Systems Manager, plus read and write in the shots/ folder of the
 # Pulse bucket and nothing else. It never sees the production settings (/pulse/*) or the backups (security
-# review, 30 Nov 2026), because it runs a container image from Docker Hub.
+# review, 30 Nov 2026), because it runs a container image from Docker Hub. Launches must use IMDSv2 with a hop
+# limit of 1, so containers on the server cannot reach the role's credentials at all.
 #
 #   bash grant-shots.sh <bucket>   # adds the role and the policy PulseShots (safe to run again)
 #   bash grant-shots.sh revoke     # removes both when the screenshots are done
@@ -38,13 +39,18 @@ if ! aws iam get-role --role-name pulse-shots-ec2 >/dev/null 2>&1; then
   aws iam create-instance-profile --instance-profile-name pulse-shots-ec2 >/dev/null
   aws iam add-role-to-instance-profile --instance-profile-name pulse-shots-ec2 --role-name pulse-shots-ec2
 fi
+# AmazonSSMManagedInstanceCore also allows reading SSM parameters; the explicit deny keeps /pulse/env and the Play
+# key out of reach of this server (security review, 30 Nov 2026).
 aws iam put-role-policy --role-name pulse-shots-ec2 --policy-name shots-folder --policy-document "{
-  \"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"s3:GetObject\",\"s3:PutObject\"],\"Resource\":\"arn:aws:s3:::${BUCKET}/shots/*\"}]}"
+  \"Version\":\"2012-10-17\",\"Statement\":[
+    {\"Effect\":\"Allow\",\"Action\":[\"s3:GetObject\",\"s3:PutObject\"],\"Resource\":\"arn:aws:s3:::${BUCKET}/shots/*\"},
+    {\"Effect\":\"Deny\",\"Action\":[\"ssm:GetParameter\",\"ssm:GetParameters\",\"ssm:GetParametersByPath\",\"ssm:GetParameterHistory\",\"kms:Decrypt\"],\"Resource\":\"*\"}]}"
 
 cat > /tmp/pulse-shots.json <<EOF
 {"Version":"2012-10-17","Statement":[
   {"Sid":"LaunchShotsServer","Effect":"Allow","Action":"ec2:RunInstances","Resource":"arn:aws:ec2:ap-south-1:${ACCT}:instance/*",
-   "Condition":{"StringEquals":{"ec2:InstanceType":"c7g.2xlarge","aws:RequestTag/product":"pulse-shots"}}},
+   "Condition":{"StringEquals":{"ec2:InstanceType":"c7g.2xlarge","aws:RequestTag/product":"pulse-shots","ec2:MetadataHttpTokens":"required"},
+                "NumericLessThanEquals":{"ec2:MetadataHttpPutResponseHopLimit":"1"}}},
   {"Sid":"CanonicalImagesOnly","Effect":"Allow","Action":"ec2:RunInstances","Resource":"arn:aws:ec2:ap-south-1::image/*",
    "Condition":{"StringEquals":{"ec2:Owner":"099720109477"}}},
   {"Sid":"LaunchParts","Effect":"Allow","Action":"ec2:RunInstances","Resource":["arn:aws:ec2:ap-south-1:${ACCT}:subnet/*","arn:aws:ec2:ap-south-1:${ACCT}:network-interface/*","arn:aws:ec2:ap-south-1:${ACCT}:security-group/*","arn:aws:ec2:ap-south-1:${ACCT}:volume/*"]},
