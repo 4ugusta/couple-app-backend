@@ -41,6 +41,9 @@ push.verifyFirebaseIdToken = async (token) => (token.startsWith('good-token')
   // The owner on another address is unaffected.
   r = await login('right-password', '10.0.0.3'); assert.equal(r.status, 200);
 
+  // The owner has also signed in from five other places.
+  for (let i = 1; i <= 5; i++) { r = await login('right-password', `10.3.0.${i}`); assert.equal(r.status, 200); }
+
   // 30 wrong passwords for one email spread over addresses lock the email for the hour, except from addresses the
   // account signed in from before: flooding an email cannot lock its owner out of where they usually sign in.
   for (let i = 0; i < 22; i++) { r = await login('wrong', `10.1.0.${i}`); assert.equal(r.status, 401, `spread ${i}`); }
@@ -48,6 +51,19 @@ push.verifyFirebaseIdToken = async (token) => (token.startsWith('good-token')
   r = await login('wrong', '10.2.0.2'); assert.equal(r.status, 429);
   r = await login('right-password', '10.0.0.1'); assert.equal(r.status, 200, 'owner at a known address');
   r = await login('right-password', '10.0.0.3'); assert.equal(r.status, 200, 'owner at another known address');
+
+  // Known addresses share a cap of 30 more wrong passwords an hour, so one email takes at most 60 in all.
+  let known = 0;
+  for (let i = 1; i <= 4; i++) {
+    for (let j = 0; j < 8 && known < 30; j++, known++) { r = await login('wrong', `10.3.0.${i}`); assert.equal(r.status, 401, `known ${known}`); }
+  }
+  r = await login('wrong', '10.3.0.4'); assert.equal(r.status, 429, 'known-address cap');
+  r = await login('right-password', '10.3.0.5'); assert.equal(r.status, 429, 'cap holds for every known address');
+
+  // An address Caddy did not name is never remembered or known.
+  const att = require('../src/services/attempts');
+  att.remember('someone@example.com', 'socket:172.18.0.3');
+  assert.equal(att.isKnown('someone@example.com', 'socket:172.18.0.3'), false);
 
   // Giving back a try removes exactly that try, never someone else's (security review, 1 Dec 2026).
   const attempts = require('../src/services/attempts');

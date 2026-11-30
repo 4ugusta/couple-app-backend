@@ -42,11 +42,16 @@ const forgive = (key, id) => hits.set(key, (hits.get(key) || []).filter((e) => e
 // someone floods an email with wrong passwords from many places, its owner can still sign in from where they
 // usually do (security review, 1 Dec 2026).
 const hashOf = (ip) => crypto.createHash('sha256').update(`${process.env.JWT_SECRET || 'pulse'}:${ip}`).digest('base64url');
+// An address only counts when Caddy named it. Without X-Viewer-IP every request shares the container's socket
+// address, so "socket:" addresses are never remembered or treated as known (security review, 1 Dec 2026).
+const real = (ip) => !String(ip).startsWith('socket:');
 function remember(account, ip) {
+  if (!real(ip)) return;
   if (!known.has(account)) known.set(account, new Map());
   known.get(account).set(hashOf(ip), Date.now());
 }
 function isKnown(account, ip) {
+  if (!real(ip)) return false;
   const seen = known.get(account)?.get(hashOf(ip));
   return Boolean(seen && Date.now() - seen < KNOWN_FOR);
 }

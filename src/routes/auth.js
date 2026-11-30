@@ -13,8 +13,9 @@ const router = express.Router();
 // email from anywhere (30 an hour, which slows guessing spread over many addresses) and the address (60 an
 // hour); a right one gives back exactly its own try, so people signing in normally never meet a limit, even many
 // of them behind one mobile carrier address. Once an email's 30 are used, only addresses that account signed in
-// from in the last 30 days may keep trying (still 8 an hour each), so flooding someone's email cannot lock them
-// out of where they usually sign in; phone, Google and Facebook stay open too. Sign-up is held to 20 an hour per
+// from in the last 30 days may keep trying (still 8 an hour each, and 30 an hour across all of them together), so
+// flooding someone's email cannot lock them out of where they usually sign in, while one email still takes at
+// most 60 wrong passwords an hour in all; phone, Google and Facebook stay open too. Sign-up is held to 20 an hour per
 // address. Phone, Google and Facebook sign-in count only tokens that fail the check, 30 an hour per address.
 const TOO_MANY = { error: 'Too many tries. Wait an hour, then try again, or sign in another way.', code: 'TOO_MANY_TRIES' };
 
@@ -117,9 +118,12 @@ router.post('/login', [
 
     const { email, password } = req.body;
     const ip = viewerIp(req);
-    const keys = [`login:${email}:${ip}`, `login:${email}`, `login-ip:${ip}`];
-    if (tooMany(keys[0], 8) || tooMany(keys[2], 60) || (tooMany(keys[1], 30) && !isKnown(email, ip))) {
-      return res.status(429).json(TOO_MANY);
+    const keys = [`login:${email}:${ip}`, `login-ip:${ip}`, `login:${email}`];
+    if (tooMany(keys[0], 8) || tooMany(keys[1], 60)) return res.status(429).json(TOO_MANY);
+    if (tooMany(keys[2], 30)) {
+      // The email's own 30 are used: only its known addresses go on, against a second cap of their own.
+      keys[2] = `login-known:${email}`;
+      if (!isKnown(email, ip) || tooMany(keys[2], 30)) return res.status(429).json(TOO_MANY);
     }
     const tries = keys.map(note);
 
