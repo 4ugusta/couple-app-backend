@@ -182,20 +182,8 @@ router.get('/invite', auth, async (req, res) => {
 });
 
 // Guessing codes (security review, 30 Nov 2026): at most 8 wrong codes an hour per account and 30 tries an hour
-// per address. One server, so memory is enough. The address is X-Viewer-IP, which Caddy sets from the
-// forwarding chain it trusts only through CloudFront's ranges and which replaces any value a client sent
-// (deploy/Caddyfile); a client-written X-Forwarded-For is never read.
-const HOUR = 60 * 60 * 1000;
-const hits = new Map();
-const viewerIp = (req) => String(req.headers['x-viewer-ip'] || `socket:${req.socket.remoteAddress}`);
-function tooMany(key, max) {
-  const now = Date.now();
-  const recent = (hits.get(key) || []).filter((t) => now - t < HOUR);
-  hits.set(key, recent);
-  return recent.length >= max;
-}
-const note = (key) => hits.set(key, [...(hits.get(key) || []), Date.now()]);
-setInterval(() => { const now = Date.now(); for (const [k, v] of hits) if (!v.some((t) => now - t < HOUR)) hits.delete(k); }, HOUR).unref();
+// per address (src/services/attempts.js).
+const { viewerIp, tooMany, note, forgive } = require('../services/attempts');
 
 // Entering or scanning someone's code sends them a request; they still have to say yes.
 router.post('/redeem', auth, [
@@ -218,7 +206,7 @@ router.post('/redeem', auth, [
     if (!owner) {
       return res.status(404).json({ error: 'That code did not match anyone. Check it and try again.' });
     }
-    hits.set(userKey, (hits.get(userKey) || []).slice(0, -1));
+    forgive(userKey);
     // The reply names no one: the person learns who it is when they say yes.
     const [status, out] = await createRequest(req.user, owner._id.toString(), req.body.type || 'partner');
     res.status(status).json(out);
