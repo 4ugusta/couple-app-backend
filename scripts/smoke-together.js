@@ -69,11 +69,14 @@ const mongoose = require('mongoose');
   r = await call(c3, 'GET', '/api/connections/invite'); assert.equal(r.json.code, code, 'same code on the second ask');
   r = await call(c3, 'POST', '/api/connections/redeem', { code }); assert.equal(r.status, 400, 'own code refused');
   r = await call(c4, 'POST', '/api/connections/redeem', { code: 'ZZZZZZ' }); assert.equal(r.status, 404);
-  r = await call(c4, 'POST', '/api/connections/redeem', { code: code.slice(0, 3).toLowerCase() + ' ' + code.slice(3) }); assert.equal(r.status, 201, JSON.stringify(r.json)); assert.equal(r.json.to.name, 'Kabir');
+  r = await call(c4, 'POST', '/api/connections/redeem', { code: code.slice(0, 3).toLowerCase() + ' ' + code.slice(3) }); assert.equal(r.status, 201, JSON.stringify(r.json)); assert.ok(!JSON.stringify(r.json).includes('Kabir'), 'the reply names no one');
   r = await call(c4, 'GET', '/api/together'); assert.equal(r.status, 404, 'nothing shared before a yes');
   r = await call(c3, 'GET', '/api/connections/pending'); assert.equal(r.json.requests.length, 1);
   r = await call(c3, 'PUT', `/api/connections/${r.json.requests[0].id}/accept`); assert.equal(r.status, 200);
   r = await call(c4, 'GET', '/api/together'); assert.equal(r.status, 200); assert.equal(r.json.partner.name, 'Kabir');
+  const c5 = await User.create({ name: 'Guess', phone: '+910000000005', isVerified: true });
+  for (let i = 0; i < 8; i++) { r = await call(c5, 'POST', '/api/connections/redeem', { code: 'QQQQQ' + i }); assert.equal(r.status, 404); }
+  r = await call(c5, 'POST', '/api/connections/redeem', { code }); assert.equal(r.status, 429, 'ninth try in the hour is refused');
   r = await fetch(base + '/pair/' + code); assert.equal(r.status, 200); const pairPage = await r.text(); assert.ok(pairPage.includes(code.slice(0, 3) + ' ' + code.slice(3))); assert.ok(!pairPage.includes('Kabir'), 'the page names no one');
   console.log('smoke: all together, premium and deletion checks passed');
   await mongoose.connection.db.dropDatabase();

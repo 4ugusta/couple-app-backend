@@ -180,6 +180,24 @@ router.get('/invite', auth, async (req, res) => {
   }
 });
 
+// Guessing codes (security review, 30 Nov 2026): at most 8 wrong codes an hour per account and 30 tries an hour
+// per address. One server, so memory is enough. Behind CloudFront and Caddy the viewer's address is the
+// second-to-last X-Forwarded-For entry (CloudFront appends it, Caddy then appends CloudFront's).
+const HOUR = 60 * 60 * 1000;
+const hits = new Map();
+const viewerIp = (req) => {
+  const parts = String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
+  return parts.length >= 2 ? parts[parts.length - 2] : parts[0] || req.ip;
+};
+function tooMany(key, max) {
+  const now = Date.now();
+  const recent = (hits.get(key) || []).filter((t) => now - t < HOUR);
+  hits.set(key, recent);
+  return recent.length >= max;
+}
+const note = (key) => hits.set(key, [...(hits.get(key) || []), Date.now()]);
+setInterval(() => { const now = Date.now(); for (const [k, v] of hits) if (!v.some((t) => now - t < HOUR)) hits.delete(k); }, HOUR).unref();
+
 // Entering or scanning someone's code sends them a request; they still have to say yes.
 router.post('/redeem', auth, [
   body('code').isString().isLength({ min: 4, max: 20 }),
@@ -188,10 +206,19 @@ router.post('/redeem', auth, [
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
-    const owner = await User.findOne({ inviteCode: cleanCode(req.body.code) }).select('_id name');
-    if (!owner) return res.status(404).json({ error: 'That code did not match anyone. Check it and try again.' });
+    const userKey = `redeem-fail:${req.user._id}`;
+    const ipKey = `redeem-ip:${viewerIp(req)}`;
+    if (tooMany(userKey, 8) || tooMany(ipKey, 30)) {
+      return res.status(429).json({ error: 'Too many tries. Wait an hour, then try the code again.' });
+    }
+    note(ipKey);
+    const owner = await User.findOne({ inviteCode: cleanCode(req.body.code) }).select('_id');
+    if (!owner) {
+      note(userKey);
+      return res.status(404).json({ error: 'That code did not match anyone. Check it and try again.' });
+    }
+    // The reply names no one: the person learns who it is when they say yes.
     const [status, out] = await createRequest(req.user, owner._id.toString(), req.body.type || 'partner');
-    if (status === 201) out.to = { name: owner.name };
     res.status(status).json(out);
   } catch (error) {
     console.error('Redeem invite error:', error);
