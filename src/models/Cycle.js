@@ -7,7 +7,7 @@ const symptomSchema = new mongoose.Schema({
   },
   type: {
     type: String,
-    enum: ['cramps', 'headache', 'mood_swings', 'bloating', 'fatigue', 'breast_tenderness', 'acne', 'back_pain', 'nausea', 'other'],
+    enum: ['cramps', 'headache', 'mood_swings', 'bloating', 'fatigue', 'breast_tenderness', 'acne', 'back_pain', 'nausea', 'cravings', 'anxiety', 'other'], // cravings and anxiety: the route and the app offered them, the model refused them (1 Dec 2026)
     required: true
   },
   severity: {
