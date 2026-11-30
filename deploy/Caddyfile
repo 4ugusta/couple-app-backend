@@ -6,9 +6,12 @@
 	admin off
 	# CloudFront's origin-facing ranges (written to /opt/pulse/cf-ranges.env at each deploy). Caddy then takes
 	# the viewer's address from the forwarding chain and hands it to the API as X-Viewer-IP, replacing any
-	# value a client sent (rate limits, 30 Nov 2026). Without the list it falls back to the CloudFront edge.
+	# value a client sent (rate limits, 30 Nov 2026). A deploy without the list fails rather than guess.
+	# Strict: read the chain right to left and skip trusted hops, so the address is the one CloudFront itself
+	# appended, never a value a client put at the front.
 	servers {
-		trusted_proxies static {$CF_RANGES:127.0.0.1/32}
+		trusted_proxies static {$CF_RANGES}
+		trusted_proxies_strict
 	}
 }
 
