@@ -225,7 +225,9 @@ cp /opt/pulse/app/deploy/Caddyfile /opt/pulse/Caddyfile && mkdir -p /opt/pulse/c
 umask 077 && aws ssm get-parameter --name /pulse/env --with-decryption --region {REGION} --query Parameter.Value --output text > /opt/pulse/env
 if SA=$(aws ssm get-parameter --name /pulse/play-sa --with-decryption --region {REGION} --query Parameter.Value --output text 2>/dev/null); then printf 'GOOGLE_PLAY_SERVICE_ACCOUNT=%s\n' "$SA" >> /opt/pulse/env; fi; unset SA
 cd /opt/pulse && docker compose up -d --build && docker compose restart caddy
-for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3000/health && exit 0; sleep 2; done; docker logs --tail 40 pulse-api-1; exit 1
+ok=0; for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3000/health && ok=1 && break; sleep 2; done
+[ $ok = 1 ] || {{ docker logs --tail 40 pulse-api-1; exit 1; }}
+docker exec pulse-api-1 node scripts/seed-questions.js  # insert-only: a fresh database gets the daily questions (30 Nov 2026)
 '''
     cmd = aws('ssm', 'send-command', '--instance-ids', s['instance'], '--document-name', 'AWS-RunShellScript',
               '--parameters', json.dumps({'commands': [script], 'executionTimeout': ['1800']}), '--timeout-seconds', '1800')['Command']['CommandId']
