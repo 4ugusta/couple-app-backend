@@ -201,12 +201,12 @@ router.post('/redeem', auth, [
     // Count the try before the lookup, so tries sent at once cannot all slip past the check; a code that
     // matches gives the account its slot back.
     note(ipKey);
-    note(userKey);
+    const userTry = note(userKey);
     const owner = await User.findOne({ inviteCode: cleanCode(req.body.code) }).select('_id');
     if (!owner) {
       return res.status(404).json({ error: 'That code did not match anyone. Check it and try again.' });
     }
-    forgive(userKey);
+    forgive(userKey, userTry);
     // The reply names no one: the person learns who it is when they say yes.
     const [status, out] = await createRequest(req.user, owner._id.toString(), req.body.type || 'partner');
     res.status(status).json(out);

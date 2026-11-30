@@ -41,9 +41,21 @@ push.verifyFirebaseIdToken = async (token) => (token.startsWith('good-token')
   // The owner on another address is unaffected.
   r = await login('right-password', '10.0.0.3'); assert.equal(r.status, 200);
 
-  // 30 wrong passwords for one email spread over addresses lock the email everywhere for the hour.
+  // 30 wrong passwords for one email spread over addresses lock the email for the hour, except from addresses the
+  // account signed in from before: flooding an email cannot lock its owner out of where they usually sign in.
   for (let i = 0; i < 22; i++) { r = await login('wrong', `10.1.0.${i}`); assert.equal(r.status, 401, `spread ${i}`); }
   r = await login('right-password', '10.2.0.1'); assert.equal(r.status, 429);
+  r = await login('wrong', '10.2.0.2'); assert.equal(r.status, 429);
+  r = await login('right-password', '10.0.0.1'); assert.equal(r.status, 200, 'owner at a known address');
+  r = await login('right-password', '10.0.0.3'); assert.equal(r.status, 200, 'owner at another known address');
+
+  // Giving back a try removes exactly that try, never someone else's (security review, 1 Dec 2026).
+  const attempts = require('../src/services/attempts');
+  const a1 = attempts.note('unit'); const a2 = attempts.note('unit');
+  attempts.forgive('unit', a1);
+  assert.equal(attempts.tooMany('unit', 1), true); assert.equal(attempts.tooMany('unit', 2), false);
+  attempts.forgive('unit', a1); assert.equal(attempts.tooMany('unit', 1), true, 'forgiving twice changes nothing');
+  attempts.forgive('unit', a2); assert.equal(attempts.tooMany('unit', 1), false);
 
   // 60 wrong tries from one address, across emails, lock that address.
   for (let i = 0; i < 60; i++) { r = await login('wrong', '10.0.0.4', `nobody${i}@example.com`); assert.equal(r.status, 401, `ip ${i}`); }

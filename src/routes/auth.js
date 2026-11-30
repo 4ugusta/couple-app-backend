@@ -5,15 +5,17 @@ const User = require('../models/User');
 const Status = require('../models/Status');
 const { verifyFirebaseIdToken, isFirebaseInitialized } = require('../services/push');
 const { auth } = require('../middleware/auth');
-const { viewerIp, tooMany, note, forgive } = require('../services/attempts');
+const { viewerIp, tooMany, note, forgive, remember, isKnown } = require('../services/attempts');
 
 const router = express.Router();
 
 // Limits on sign-in (1 Dec 2026). A wrong password counts against the email from that address (8 an hour), the
 // email from anywhere (30 an hour, which slows guessing spread over many addresses) and the address (60 an
-// hour); a right one gives its slot back, so people signing in normally never meet a limit, even many of them
-// behind one mobile carrier address. Sign-up is held to 20 an hour per address. Phone, Google and Facebook
-// sign-in count only tokens that fail the check, 30 an hour per address.
+// hour); a right one gives back exactly its own try, so people signing in normally never meet a limit, even many
+// of them behind one mobile carrier address. Once an email's 30 are used, only addresses that account signed in
+// from in the last 30 days may keep trying (still 8 an hour each), so flooding someone's email cannot lock them
+// out of where they usually sign in; phone, Google and Facebook stay open too. Sign-up is held to 20 an hour per
+// address. Phone, Google and Facebook sign-in count only tokens that fail the check, 30 an hour per address.
 const TOO_MANY = { error: 'Too many tries. Wait an hour, then try again, or sign in another way.', code: 'TOO_MANY_TRIES' };
 
 // Generate tokens
@@ -116,10 +118,10 @@ router.post('/login', [
     const { email, password } = req.body;
     const ip = viewerIp(req);
     const keys = [`login:${email}:${ip}`, `login:${email}`, `login-ip:${ip}`];
-    if (tooMany(keys[0], 8) || tooMany(keys[1], 30) || tooMany(keys[2], 60)) {
+    if (tooMany(keys[0], 8) || tooMany(keys[2], 60) || (tooMany(keys[1], 30) && !isKnown(email, ip))) {
       return res.status(429).json(TOO_MANY);
     }
-    keys.forEach(note);
+    const tries = keys.map(note);
 
     // Find user and include password
     const user = await User.findOne({ email }).select('+password');
@@ -135,7 +137,8 @@ router.post('/login', [
     if (!isMatch) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
-    keys.forEach(forgive);
+    keys.forEach((k, i) => forgive(k, tries[i]));
+    remember(email, ip);
 
     // Update last active
     user.lastActive = new Date();
@@ -186,14 +189,14 @@ router.post('/firebase-phone', [
 
     const tokenKey = `token-ip:${viewerIp(req)}`;
     if (tooMany(tokenKey, 30)) return res.status(429).json(TOO_MANY);
-    note(tokenKey);
+    const tokenTry = note(tokenKey);
 
     // Verify Firebase ID token
     const firebaseResult = await verifyFirebaseIdToken(firebaseIdToken);
     if (!firebaseResult.success) {
       return res.status(401).json({ error: 'Invalid Firebase token' });
     }
-    forgive(tokenKey);
+    forgive(tokenKey, tokenTry);
 
     // Verify phone number matches
     if (firebaseResult.phone !== phone) {
@@ -285,12 +288,12 @@ router.post('/firebase-social', [
     const { firebaseIdToken, name, gender } = req.body;
     const tokenKey = `token-ip:${viewerIp(req)}`;
     if (tooMany(tokenKey, 30)) return res.status(429).json(TOO_MANY);
-    note(tokenKey);
+    const tokenTry = note(tokenKey);
     const fb = await verifyFirebaseIdToken(firebaseIdToken);
     if (!fb.success) {
       return res.status(401).json({ error: 'Invalid Firebase token' });
     }
-    forgive(tokenKey);
+    forgive(tokenKey, tokenTry);
     if (!SOCIAL_PROVIDERS.includes(fb.provider)) {
       return res.status(400).json({ error: 'Use the phone or email sign-in for this account' });
     }
