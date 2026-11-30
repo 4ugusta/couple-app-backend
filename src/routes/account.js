@@ -70,6 +70,21 @@ input,textarea{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:
 button{margin-top:20px;height:48px;padding:0 22px;border-radius:6px;border:0;background:var(--ink);color:var(--bg);font:600 16px system-ui,sans-serif;cursor:pointer}
 </style></head><body><main>${body}</main></body></html>`;
 
+// The page an invite link opens (plan v4 pairing, 30 Nov 2026). It names no one: the code alone pairs nothing,
+// the person who made it still has to say yes in the app.
+router.get('/pair/:code', (req, res) => {
+  const code = String(req.params.code || '').toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 12);
+  const shown = /^[2-9A-HJKMNP-Z]{6}$/.test(code) ? `${code.slice(0, 3)} ${code.slice(3)}` : null;
+  res.type('html').send(PAGE(`<h1>You were invited to Pulse</h1>
+<p>Pulse is a private space for two people who are together: a heartbeat you can send, notes on each other's home
+screen, dates you both want, and a question a day.</p>
+<h2>To pair</h2>
+<ol><li>Install Pulse from <a href="https://play.google.com/store/apps/details?id=com.sars.couple_app">Google Play</a> and sign up.</li>
+<li>Open Pair with your person and choose Enter a code.</li>
+${shown ? `<li>Enter <b style="letter-spacing:0.12em">${shown}</b></li>` : '<li>Enter the code you were sent.</li>'}</ol>
+<p>Nothing is shared until you both say yes.</p>`));
+});
+
 router.get('/account-deletion', (req, res) => {
   res.type('html').send(PAGE(`<h1>Delete your Pulse account</h1>
 <p>Pulse is made by 4UGUSTA Systems Private Limited. Deleting your account removes your profile, your pairings,

@@ -104,6 +104,13 @@ const userSchema = new mongoose.Schema({
   premiumUntil: { type: Date, default: null },
   playPurchaseToken: { type: String, default: null },
   playProductId: { type: String, default: null },
+  // Pairing by code (plan v4, 30 Nov 2026): six characters, shown as "MX4 72Q", made on first use.
+  inviteCode: {
+    type: String,
+    default: undefined,
+    unique: true,
+    sparse: true
+  },
   fcmToken: {
     type: String,
     default: null

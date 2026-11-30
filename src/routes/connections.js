@@ -91,6 +91,50 @@ router.get('/pending', auth, async (req, res) => {
 });
 
 // Send connection request
+// One path for every pairing request, by search or by invite code: the same checks, the same notice.
+// Returns [status, body].
+async function createRequest(fromUser, userId, type) {
+  if (userId === fromUser._id.toString()) return [400, { error: 'Cannot connect with yourself' }];
+  const targetUser = await User.findById(userId);
+  if (!targetUser) return [404, { error: 'User not found' }];
+  const existingConnection = await Connection.findOne({
+    $or: [
+      { userId: fromUser._id, connectedUserId: userId },
+      { userId: userId, connectedUserId: fromUser._id }
+    ]
+  });
+  if (existingConnection) {
+    if (existingConnection.status === 'accepted') return [400, { error: 'Already connected' }];
+    if (existingConnection.status === 'pending') return [400, { error: 'Request already pending' }];
+    if (existingConnection.status === 'blocked') return [400, { error: 'Cannot connect with this user' }];
+  }
+  if (type === 'partner') {
+    if (await Connection.hasPartner(fromUser._id)) return [400, { error: 'You already have a partner' }];
+    if (await Connection.hasPartner(userId)) return [400, { error: 'This user already has a partner' }];
+  }
+  const connection = await Connection.create({
+    userId: fromUser._id,
+    connectedUserId: userId,
+    type,
+    status: 'pending',
+    initiatedBy: fromUser._id
+  });
+  sendToUser(userId.toString(), 'connection:request', {
+    id: connection._id,
+    type,
+    user: { id: fromUser._id, name: fromUser.name, avatar: fromUser.avatar }
+  });
+  if (targetUser.fcmToken) {
+    await sendPushNotification(
+      targetUser.fcmToken,
+      'New Connection Request',
+      `${fromUser.name} wants to connect as your ${type === 'partner' ? 'partner' : 'close friend'}`,
+      { type: 'connection_request', connectionId: connection._id.toString() }
+    ).catch(() => {});
+  }
+  return [201, { message: 'Connection request sent', connection: { id: connection._id, type: connection.type, status: connection.status } }];
+}
+
 router.post('/request', auth, [
   body('userId').isMongoId(),
   body('type').isIn(['partner', 'close_friend'])
@@ -100,94 +144,58 @@ router.post('/request', auth, [
     if (!errors.isEmpty()) {
       return res.status(400).json({ errors: errors.array() });
     }
-
-    const { userId, type } = req.body;
-
-    // Can't connect with yourself
-    if (userId === req.user._id.toString()) {
-      return res.status(400).json({ error: 'Cannot connect with yourself' });
-    }
-
-    // Check if user exists
-    const targetUser = await User.findById(userId);
-    if (!targetUser) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-
-    // Check for existing connection
-    const existingConnection = await Connection.findOne({
-      $or: [
-        { userId: req.user._id, connectedUserId: userId },
-        { userId: userId, connectedUserId: req.user._id }
-      ]
-    });
-
-    if (existingConnection) {
-      if (existingConnection.status === 'accepted') {
-        return res.status(400).json({ error: 'Already connected' });
-      }
-      if (existingConnection.status === 'pending') {
-        return res.status(400).json({ error: 'Request already pending' });
-      }
-      if (existingConnection.status === 'blocked') {
-        return res.status(400).json({ error: 'Cannot connect with this user' });
-      }
-    }
-
-    // If requesting partner, check if either user already has a partner
-    if (type === 'partner') {
-      const userHasPartner = await Connection.hasPartner(req.user._id);
-      if (userHasPartner) {
-        return res.status(400).json({ error: 'You already have a partner' });
-      }
-
-      const targetHasPartner = await Connection.hasPartner(userId);
-      if (targetHasPartner) {
-        return res.status(400).json({ error: 'This user already has a partner' });
-      }
-    }
-
-    // Create connection request
-    const connection = await Connection.create({
-      userId: req.user._id,
-      connectedUserId: userId,
-      type,
-      status: 'pending',
-      initiatedBy: req.user._id
-    });
-
-    // Notify target user via Socket.IO
-    sendToUser(userId, 'connection:request', {
-      id: connection._id,
-      type,
-      user: {
-        id: req.user._id,
-        name: req.user.name,
-        avatar: req.user.avatar
-      }
-    });
-
-    // Send push notification
-    if (targetUser.fcmToken) {
-      await sendPushNotification(
-        targetUser.fcmToken,
-        'New Connection Request',
-        `${req.user.name} wants to connect as your ${type === 'partner' ? 'partner' : 'close friend'}`,
-        { type: 'connection_request', connectionId: connection._id.toString() }
-      );
-    }
-
-    res.status(201).json({
-      message: 'Connection request sent',
-      connection: {
-        id: connection._id,
-        type: connection.type,
-        status: connection.status
-      }
-    });
+    const [status, out] = await createRequest(req.user, req.body.userId, req.body.type);
+    res.status(status).json(out);
   } catch (error) {
     console.error('Send connection request error:', error);
     res.status(500).json({ error: 'Failed to send connection request' });
+  }
+});
+
+// Invite codes: no 0/O/1/I/L, so a code read aloud or typed from a screen cannot be misread.
+const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+const newCode = () => Array.from(require('crypto').randomBytes(6), (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
+const cleanCode = (c) => String(c || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+
+// Your code, made on first use (?new=1 makes a fresh one, which retires the old).
+router.get('/invite', auth, async (req, res) => {
+  try {
+    let user = await User.findById(req.user._id).select('inviteCode');
+    if (!user.inviteCode || req.query.new === '1') {
+      for (let i = 0; i < 8; i++) {
+        try {
+          user.inviteCode = newCode();
+          await user.save();
+          break;
+        } catch (e) {
+          if (e.code !== 11000 || i === 7) throw e; // a clash with someone else's code: try another
+        }
+      }
+    }
+    const base = `${req.protocol}://${req.get('host')}`;
+    res.json({ code: user.inviteCode, link: `${base}/pair/${user.inviteCode}` });
+  } catch (error) {
+    console.error('Invite code error:', error);
+    res.status(500).json({ error: 'Could not make an invite code. Try again.' });
+  }
+});
+
+// Entering or scanning someone's code sends them a request; they still have to say yes.
+router.post('/redeem', auth, [
+  body('code').isString().isLength({ min: 4, max: 20 }),
+  body('type').optional().isIn(['partner', 'close_friend'])
+], async (req, res) => {
+  try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+    const owner = await User.findOne({ inviteCode: cleanCode(req.body.code) }).select('_id name');
+    if (!owner) return res.status(404).json({ error: 'That code did not match anyone. Check it and try again.' });
+    const [status, out] = await createRequest(req.user, owner._id.toString(), req.body.type || 'partner');
+    if (status === 201) out.to = { name: owner.name };
+    res.status(status).json(out);
+  } catch (error) {
+    console.error('Redeem invite error:', error);
+    res.status(500).json({ error: 'Could not send the request. Try again.' });
   }
 });
 
