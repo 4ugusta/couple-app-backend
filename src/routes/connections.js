@@ -122,6 +122,7 @@ async function createRequest(fromUser, userId, type) {
   sendToUser(userId.toString(), 'connection:request', {
     id: connection._id,
     type,
+    createdAt: connection.createdAt,
     user: { id: fromUser._id, name: fromUser.name, avatar: fromUser.avatar }
   });
   if (targetUser.fcmToken) {
