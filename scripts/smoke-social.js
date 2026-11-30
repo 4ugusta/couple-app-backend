@@ -77,6 +77,10 @@ const token = (claims) => 'test-token:' + JSON.stringify(claims);
   r = await call({});
   assert.equal(r.status, 400);
 
+  // The providers switch: Facebook is off until FACEBOOK_LOGIN=on.
+  const pr = await (await fetch(base + '/api/auth/providers', { headers: { 'x-app-version': '9.9.9' } })).json();
+  assert.equal(pr.google, true); assert.equal(pr.facebook, process.env.FACEBOOK_LOGIN === 'on');
+
   console.log('smoke-social: all checks passed');
   await mongoose.disconnect();
   process.exit(0);

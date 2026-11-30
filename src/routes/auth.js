@@ -355,6 +355,14 @@ router.post('/firebase-social', [
   }
 });
 
+// Which sign-in buttons the app shows working (1 Dec 2026). Facebook Login waits on Meta's App Review; until
+// FACEBOOK_LOGIN=on is set in the server's env, the app shows the Facebook button as coming soon. Flipping the
+// env var (and redeploying) turns it on for every installed app, with no app update.
+router.get('/providers', (req, res) => {
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json({ google: true, facebook: process.env.FACEBOOK_LOGIN === 'on' });
+});
+
 // Refresh token
 router.post('/refresh-token', [
   body('refreshToken').exists()
