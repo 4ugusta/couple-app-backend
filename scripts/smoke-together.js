@@ -54,6 +54,18 @@ const mongoose = require('mongoose');
   r = await call(a, 'POST', '/api/location/update', { latitude: 28.6239, longitude: 77.2090 }); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.ok(r.json.trip.distance > 1000); assert.equal(r.json.trip.arrived, false);
   r = await call(a, 'POST', '/api/location/update', { latitude: 28.6140, longitude: 77.2091 }); assert.equal(r.json.trip.arrived, true);
   r = await call(a, 'GET', '/api/together/trip'); assert.equal(r.json.mine, null);
+  // tripOpen tells the phone whether to keep tracking (1 Dec 2026).
+  r = await call(a, 'POST', '/api/together/trip', { label: 'Cafe', latitude: 28.6139, longitude: 77.2090 }); assert.equal(r.status, 201);
+  assert.ok(r.json.trip.updatedAt, 'trip carries its last update time');
+  r = await call(a, 'POST', '/api/location/update', { latitude: 28.6339, longitude: 77.2090 }); assert.equal(r.json.tripOpen, true, JSON.stringify(r.json));
+  r = await call(a, 'DELETE', '/api/together/trip'); assert.equal(r.json.ended, true);
+  r = await call(a, 'POST', '/api/location/update', { latitude: 28.6339, longitude: 77.2090 }); assert.equal(r.json.tripOpen, false, JSON.stringify(r.json));
+  // A trip that has heard nothing for over 3 hours is over, for both people.
+  const { Trip } = require('../src/models/Together');
+  r = await call(a, 'POST', '/api/together/trip', { label: 'Station', latitude: 28.6139, longitude: 77.2090 }); assert.equal(r.status, 201);
+  await Trip.collection.updateOne({ userId: a._id, endedAt: null }, { $set: { updatedAt: new Date(Date.now() - 4 * 3600 * 1000) } });
+  r = await call(m, 'GET', '/api/together/trip'); assert.notEqual(r.json.theirs?.label, 'Station', 'a quiet trip is not shown to the partner');
+  r = await call(a, 'GET', '/api/together/trip'); assert.equal(r.json.mine, null, 'a quiet trip is over for the traveller');
   r = await call(a, 'GET', '/api/subscription/plans'); assert.equal(r.json.productId, 'pulse_premium');
   r = await call(a, 'POST', '/api/subscription/play/verify', { purchaseToken: 'x'.repeat(40), productId: 'pulse_premium' }); assert.equal(r.status, 503);
   r = await fetch(base + '/account-deletion'); assert.equal(r.status, 200); assert.ok((await r.text()).includes('Delete your Pulse account'));

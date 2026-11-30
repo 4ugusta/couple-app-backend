@@ -3,7 +3,7 @@ const { body, param, query, validationResult } = require('express-validator');
 const User = require('../models/User');
 const Answer = require('../models/Answer');
 const { Heartbeat, Note, DateLike, DatePlan, Trip } = require('../models/Together');
-const { metresBetween } = require('../services/trips');
+const { metresBetween, endQuietTrips } = require('../services/trips');
 const IDEAS = require('../data/dateIdeas');
 const { auth } = require('../middleware/auth');
 const { sendToUser } = require('../config/socket');
@@ -324,7 +324,7 @@ router.get('/export', auth, async (req, res) => {
 // Trips: "on my way to <label>". The other person sees the distance fall and hears when you arrive.
 function tripOut(t) {
   if (!t) return null;
-  return { id: t._id, label: t.label, latitude: t.latitude, longitude: t.longitude, radius: t.radius, startedAt: t.startedAt, arrivedAt: t.arrivedAt, distance: t.lastDistance };
+  return { id: t._id, label: t.label, latitude: t.latitude, longitude: t.longitude, radius: t.radius, startedAt: t.startedAt, arrivedAt: t.arrivedAt, distance: t.lastDistance, updatedAt: t.updatedAt };
 }
 
 router.post('/trip', auth, [
@@ -353,6 +353,7 @@ router.get('/trip', auth, async (req, res) => {
     const conn = await pairOr404(req, res);
     if (!conn) return;
     const partnerId = otherId(conn, req.user._id);
+    await endQuietTrips([req.user._id, partnerId]);
     const [mine, theirs] = await Promise.all([
       Trip.findOne({ userId: req.user._id, endedAt: null }).lean(),
       Trip.findOne({ userId: partnerId, connectionId: conn._id, $or: [{ endedAt: null }, { arrivedAt: { $gte: new Date(Date.now() - 3600 * 1000) } }] }).sort({ createdAt: -1 }).lean()

@@ -30,11 +30,15 @@ router.post('/update', auth, [
     const user = await User.findById(req.user._id);
     if (!user.locationSharing.enabled) {
       // A trip the person started shares only its distance and arrival, even with everyday sharing off.
-      const trip = await onLocation(user, latitude, longitude).catch(() => null);
-      if (trip) return res.json({ message: 'Trip updated', location: null, trip });
+      // tripOpen tells the phone whether to keep tracking: false only when there is no open trip, never on an error.
+      const trip = await onLocation(user, latitude, longitude).catch(() => undefined);
+      if (trip) return res.json({ message: 'Trip updated', location: null, trip, tripOpen: !trip.arrived });
+      // A failed trip check is a server error, so a phone mid-trip keeps tracking and tries again.
+      if (trip === undefined) return res.status(500).json({ error: 'Could not check the trip' });
       return res.status(403).json({
         error: 'Location sharing is disabled',
-        code: 'LOCATION_DISABLED'
+        code: 'LOCATION_DISABLED',
+        tripOpen: false
       });
     }
 
@@ -45,7 +49,7 @@ router.post('/update', auth, [
       address,
       placeName
     );
-    const trip = await onLocation(user, latitude, longitude).catch((e) => { console.error('Trip check error:', e.message); return null; });
+    const trip = await onLocation(user, latitude, longitude).catch((e) => { console.error('Trip check error:', e.message); return undefined; });
 
     res.json({
       message: 'Location updated',
@@ -58,7 +62,8 @@ router.post('/update', auth, [
         timestamp: location.timestamp,
         isVisit: location.isVisit
       },
-      trip
+      trip: trip || null,
+      ...(trip === undefined ? {} : { tripOpen: Boolean(trip && !trip.arrived) })
     });
   } catch (error) {
     console.error('Update location error:', error);

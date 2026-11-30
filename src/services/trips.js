@@ -18,7 +18,20 @@ function metresBetween(lat1, lon1, lat2, lon2) {
   return Math.round(2 * R * Math.asin(Math.sqrt(a)));
 }
 
+// A trip that has heard nothing from the traveller's phone for 3 hours is over (1 Dec 2026): the phone died, was
+// switched off or Android closed Pulse, and the other person should not watch a frozen distance forever. A phone
+// that is not moving sends nothing (Pulse reports after 40 m of movement), so the window is long enough for a
+// wait at a station. The app also restarts tracking itself when it opens with a trip still running.
+const QUIET_FOR = 3 * 60 * 60 * 1000;
+function endQuietTrips(userIds) {
+  return Trip.updateMany(
+    { userId: { $in: userIds }, endedAt: null, updatedAt: { $lt: new Date(Date.now() - QUIET_FOR) } },
+    { $set: { endedAt: new Date() } }
+  );
+}
+
 async function onLocation(user, latitude, longitude) {
+  await endQuietTrips([user._id]);
   const trip = await Trip.findOne({ userId: user._id, endedAt: null });
   if (!trip) return null;
   const d = metresBetween(latitude, longitude, trip.latitude, trip.longitude);
@@ -40,4 +53,4 @@ async function onLocation(user, latitude, longitude) {
   return { distance: d, arrived: Boolean(trip.arrivedAt) };
 }
 
-module.exports = { metresBetween, onLocation };
+module.exports = { metresBetween, onLocation, endQuietTrips, QUIET_FOR };
