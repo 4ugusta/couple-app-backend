@@ -222,6 +222,8 @@ rm -rf /opt/pulse/app.new && mkdir -p /opt/pulse/app.new && tar -xzf /tmp/app.tg
 rm -rf /opt/pulse/app.old && (mv /opt/pulse/app /opt/pulse/app.old || true) && mv /opt/pulse/app.new /opt/pulse/app
 cp /opt/pulse/app/deploy/docker-compose.yml /opt/pulse/docker-compose.yml
 cp /opt/pulse/app/deploy/Caddyfile /opt/pulse/Caddyfile && mkdir -p /opt/pulse/caddy/data /opt/pulse/caddy/config
+curl -fsS -m 20 https://ip-ranges.amazonaws.com/ip-ranges.json | python3 -c "import json,sys; r=[p['ip_prefix'] for p in json.load(sys.stdin)['prefixes'] if p['service']=='CLOUDFRONT_ORIGIN_FACING']; assert r; print('CF_RANGES=' + ' '.join(r))" > /opt/pulse/cf-ranges.env.new && mv /opt/pulse/cf-ranges.env.new /opt/pulse/cf-ranges.env || echo "cloudfront ranges not refreshed"
+touch /opt/pulse/cf-ranges.env
 umask 077 && aws ssm get-parameter --name /pulse/env --with-decryption --region {REGION} --query Parameter.Value --output text > /opt/pulse/env
 if SA=$(aws ssm get-parameter --name /pulse/play-sa --with-decryption --region {REGION} --query Parameter.Value --output text 2>/dev/null); then printf 'GOOGLE_PLAY_SERVICE_ACCOUNT=%s\n' "$SA" >> /opt/pulse/env; fi; unset SA
 cd /opt/pulse && docker compose up -d --build && docker compose restart caddy

@@ -21,6 +21,7 @@ services:
   caddy:
     image: caddy:2.8-alpine
     restart: always
+    env_file: /opt/pulse/cf-ranges.env
     ports:
       - "80:80"
       - "443:443"

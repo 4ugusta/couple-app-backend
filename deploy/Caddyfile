@@ -4,8 +4,16 @@
 # redirect, never the API.
 {
 	admin off
+	# CloudFront's origin-facing ranges (written to /opt/pulse/cf-ranges.env at each deploy). Caddy then takes
+	# the viewer's address from the forwarding chain and hands it to the API as X-Viewer-IP, replacing any
+	# value a client sent (rate limits, 30 Nov 2026). Without the list it falls back to the CloudFront edge.
+	servers {
+		trusted_proxies static {$CF_RANGES:127.0.0.1/32}
+	}
 }
 
 pulse-origin.4ugusta.dev {
-	reverse_proxy api:3000
+	reverse_proxy api:3000 {
+		header_up X-Viewer-IP {client_ip}
+	}
 }

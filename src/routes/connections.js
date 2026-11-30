@@ -181,14 +181,12 @@ router.get('/invite', auth, async (req, res) => {
 });
 
 // Guessing codes (security review, 30 Nov 2026): at most 8 wrong codes an hour per account and 30 tries an hour
-// per address. One server, so memory is enough. Behind CloudFront and Caddy the viewer's address is the
-// second-to-last X-Forwarded-For entry (CloudFront appends it, Caddy then appends CloudFront's).
+// per address. One server, so memory is enough. The address is X-Viewer-IP, which Caddy sets from the
+// forwarding chain it trusts only through CloudFront's ranges and which replaces any value a client sent
+// (deploy/Caddyfile); a client-written X-Forwarded-For is never read.
 const HOUR = 60 * 60 * 1000;
 const hits = new Map();
-const viewerIp = (req) => {
-  const parts = String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
-  return parts.length >= 2 ? parts[parts.length - 2] : parts[0] || req.ip;
-};
+const viewerIp = (req) => String(req.headers['x-viewer-ip'] || `socket:${req.socket.remoteAddress}`);
 function tooMany(key, max) {
   const now = Date.now();
   const recent = (hits.get(key) || []).filter((t) => now - t < HOUR);
@@ -211,12 +209,15 @@ router.post('/redeem', auth, [
     if (tooMany(userKey, 8) || tooMany(ipKey, 30)) {
       return res.status(429).json({ error: 'Too many tries. Wait an hour, then try the code again.' });
     }
+    // Count the try before the lookup, so tries sent at once cannot all slip past the check; a code that
+    // matches gives the account its slot back.
     note(ipKey);
+    note(userKey);
     const owner = await User.findOne({ inviteCode: cleanCode(req.body.code) }).select('_id');
     if (!owner) {
-      note(userKey);
       return res.status(404).json({ error: 'That code did not match anyone. Check it and try again.' });
     }
+    hits.set(userKey, (hits.get(userKey) || []).slice(0, -1));
     // The reply names no one: the person learns who it is when they say yes.
     const [status, out] = await createRequest(req.user, owner._id.toString(), req.body.type || 'partner');
     res.status(status).json(out);
