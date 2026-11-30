@@ -49,13 +49,20 @@ const token = (claims) => 'test-token:' + JSON.stringify(claims);
   r = await call({ firebaseIdToken: token({ uid: 'f-1', email: 'esha@example.com', emailVerified: false, provider: 'facebook.com' }), name: 'Esha', gender: 'female' });
   assert.equal(r.status, 409); assert.equal(r.json.code, 'EMAIL_IN_USE');
 
-  // Google verifies emails: it signs in to the existing account and links it.
+  // Even a verified Google email never links to an account with a password: email sign-up does not prove the
+  // address, so that password may belong to someone who registered the email first.
   r = await call({ firebaseIdToken: token({ uid: 'g-2', email: 'Esha@Example.com', emailVerified: true, provider: 'google.com' }) });
-  assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(r.json.user.id, existing._id.toString()); assert.equal(r.json.isNewUser, false);
-  assert.equal((await User.findById(existing._id)).firebaseUid, 'g-2');
+  assert.equal(r.status, 409, JSON.stringify(r.json)); assert.equal(r.json.code, 'EMAIL_IN_USE');
+  assert.equal((await User.findById(existing._id)).firebaseUid, undefined);
+
+  // An account with that email and no password (say, made by an earlier sign-in) links to a verified Google email.
+  const noPass = await User.create({ name: 'Ira', email: 'ira@example.com', isVerified: true });
+  r = await call({ firebaseIdToken: token({ uid: 'g-4', email: 'ira@example.com', emailVerified: true, provider: 'google.com' }) });
+  assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(r.json.user.id, noPass._id.toString());
+  assert.equal((await User.findById(noPass._id)).firebaseUid, 'g-4');
 
   // A second Google account with the same email cannot take over the now-linked account.
-  r = await call({ firebaseIdToken: token({ uid: 'g-3', email: 'esha@example.com', emailVerified: true, provider: 'google.com' }) });
+  r = await call({ firebaseIdToken: token({ uid: 'g-3', email: 'ira@example.com', emailVerified: true, provider: 'google.com' }) });
   assert.equal(r.status, 409);
 
   // Facebook without an email still works for a new person.

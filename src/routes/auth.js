@@ -238,9 +238,12 @@ router.post('/firebase-phone', [
 });
 
 // Google and Facebook sign-in (30 Nov 2026). The app signs in with Firebase, then sends the Firebase ID token here.
-// The person is found by their Firebase account first, then by email only when Firebase says the provider verified
-// that email (Google does; Facebook does not), so a Facebook account cannot take over an existing Pulse account
-// that happens to share its email. New people are asked for a name and gender, as with phone sign-up.
+// The person is found by their Firebase account first. An existing account with the same email is linked only when
+// the provider verified the email (Google does; Facebook does not) AND the account has no password. Email sign-up
+// does not prove the address, so anyone could register someone else's email with a password and wait; linking
+// that account to the real owner's Google sign-in would hand the squatter a working password into it (security
+// review, 30 Nov 2026). Those people sign in with their password instead. New people are asked for a name and
+// gender, as with phone sign-up.
 const SOCIAL_PROVIDERS = ['google.com', 'facebook.com'];
 router.post('/firebase-social', [
   body('firebaseIdToken').isString().isLength({ min: 20 }).withMessage('Firebase token is required'),
@@ -268,9 +271,9 @@ router.post('/firebase-social', [
 
     let user = await User.findOne({ firebaseUid: fb.uid });
     if (!user && email) {
-      const byEmail = await User.findOne({ email });
+      const byEmail = await User.findOne({ email }).select('+password');
       if (byEmail) {
-        if (!fb.emailVerified || (byEmail.firebaseUid && byEmail.firebaseUid !== fb.uid)) {
+        if (!fb.emailVerified || byEmail.password || (byEmail.firebaseUid && byEmail.firebaseUid !== fb.uid)) {
           return res.status(409).json({
             error: 'This email already has a Pulse account. Sign in with your email and password instead.',
             code: 'EMAIL_IN_USE'
