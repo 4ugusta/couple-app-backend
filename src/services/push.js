@@ -135,7 +135,10 @@ const verifyFirebaseIdToken = async (idToken) => {
       success: true,
       uid: decodedToken.uid,
       phone: decodedToken.phone_number,
-      email: decodedToken.email
+      email: decodedToken.email,
+      emailVerified: decodedToken.email_verified === true,
+      name: decodedToken.name,
+      provider: decodedToken.firebase?.sign_in_provider
     };
   } catch (error) {
     console.error('Error verifying Firebase ID token:', error);

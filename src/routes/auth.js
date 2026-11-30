@@ -237,6 +237,87 @@ router.post('/firebase-phone', [
   }
 });
 
+// Google and Facebook sign-in (30 Nov 2026). The app signs in with Firebase, then sends the Firebase ID token here.
+// The person is found by their Firebase account first, then by email only when Firebase says the provider verified
+// that email (Google does; Facebook does not), so a Facebook account cannot take over an existing Pulse account
+// that happens to share its email. New people are asked for a name and gender, as with phone sign-up.
+const SOCIAL_PROVIDERS = ['google.com', 'facebook.com'];
+router.post('/firebase-social', [
+  body('firebaseIdToken').isString().isLength({ min: 20 }).withMessage('Firebase token is required'),
+  body('name').optional().trim().isLength({ min: 2, max: 60 }),
+  body('gender').optional().isIn(['male', 'female', 'other', 'prefer_not_to_say'])
+], async (req, res) => {
+  try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ error: errors.array()[0].msg });
+    }
+    if (!isFirebaseInitialized()) {
+      return res.status(500).json({ error: 'Firebase not configured on server' });
+    }
+
+    const { firebaseIdToken, name, gender } = req.body;
+    const fb = await verifyFirebaseIdToken(firebaseIdToken);
+    if (!fb.success) {
+      return res.status(401).json({ error: 'Invalid Firebase token' });
+    }
+    if (!SOCIAL_PROVIDERS.includes(fb.provider)) {
+      return res.status(400).json({ error: 'Use the phone or email sign-in for this account' });
+    }
+    const email = fb.email ? String(fb.email).toLowerCase() : undefined;
+
+    let user = await User.findOne({ firebaseUid: fb.uid });
+    if (!user && email) {
+      const byEmail = await User.findOne({ email });
+      if (byEmail) {
+        if (!fb.emailVerified || (byEmail.firebaseUid && byEmail.firebaseUid !== fb.uid)) {
+          return res.status(409).json({
+            error: 'This email already has a Pulse account. Sign in with your email and password instead.',
+            code: 'EMAIL_IN_USE'
+          });
+        }
+        byEmail.firebaseUid = fb.uid;
+        byEmail.isVerified = true;
+        user = byEmail;
+      }
+    }
+
+    let isNewUser = false;
+    if (!user) {
+      if (!name) {
+        return res.json({ needsName: true, suggestedName: fb.name || null, message: 'Name required for new users' });
+      }
+      const defaultStatus = await Status.findOne({ name: 'Available', isDefault: true });
+      const userData = { name, isVerified: true, firebaseUid: fb.uid, currentStatus: defaultStatus?._id };
+      if (email) userData.email = email;
+      if (gender) userData.gender = gender;
+      user = await User.create(userData);
+      isNewUser = true;
+    }
+
+    user.lastActive = new Date();
+    await user.save();
+    const tokens = generateTokens(user._id);
+    res.json({
+      message: isNewUser ? 'Registration successful' : 'Login successful',
+      isNewUser,
+      user: {
+        id: user._id,
+        phone: user.phone,
+        email: user.email,
+        name: user.name,
+        gender: user.gender,
+        avatar: user.avatar,
+        isPremium: user.isPremium
+      },
+      ...tokens
+    });
+  } catch (error) {
+    console.error('Firebase social auth error:', error.message);
+    res.status(500).json({ error: 'Authentication failed' });
+  }
+});
+
 // Refresh token
 router.post('/refresh-token', [
   body('refreshToken').exists()
