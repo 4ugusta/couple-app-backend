@@ -104,6 +104,9 @@ const userSchema = new mongoose.Schema({
   premiumUntil: { type: Date, default: null },
   playPurchaseToken: { type: String, default: null },
   playProductId: { type: String, default: null },
+  // Premium through the App Store (iPhone, 1 Dec 2026): Apple's id for the subscription across renewals.
+  appleOriginalTransactionId: { type: String, default: null, index: true },
+  appleProductId: { type: String, default: null },
   // Pairing by code (plan v4, 30 Nov 2026): six characters, shown as "MX4 72Q", made on first use.
   inviteCode: {
     type: String,

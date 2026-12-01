@@ -102,6 +102,10 @@ const mongoose = require('mongoose');
   for (let i = 0; i < 8; i++) { r = await call(c5, 'POST', '/api/connections/redeem', { code: 'QQQQQ' + i }); assert.equal(r.status, 404); }
   r = await call(c5, 'POST', '/api/connections/redeem', { code }); assert.equal(r.status, 429, 'ninth try in the hour is refused');
   r = await fetch(base + '/pair/' + code); assert.equal(r.status, 200); const pairPage = await r.text(); assert.ok(pairPage.includes(code.slice(0, 3) + ' ' + code.slice(3))); assert.ok(!pairPage.includes('Kabir'), 'the page names no one');
+  // App Store (1 Dec 2026): Apple's notifications reach the route without an app version; anything unsigned is refused.
+  { const r2 = await fetch(base + '/api/subscription/apple/notifications', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ signedPayload: 'not.a.jws' }) });
+    assert.equal(r2.status, 400, 'unsigned notification refused, not blocked by the version check'); }
+  r = await call(a, 'POST', '/api/subscription/apple/verify', { jws: 'x'.repeat(120) }); assert.equal(r.status, 402, 'a made-up purchase is refused');
   console.log('smoke: all together, premium and deletion checks passed');
   await mongoose.connection.db.dropDatabase();
   process.exit(0);

@@ -69,6 +69,10 @@ const token = (claims) => 'test-token:' + JSON.stringify(claims);
   r = await call({ firebaseIdToken: token({ uid: 'f-2', provider: 'facebook.com', name: 'Kabir' }), name: 'Kabir', gender: 'male' });
   assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(r.json.isNewUser, true); assert.equal(r.json.user.email, undefined);
 
+  // Apple (1 Dec 2026): a new person through a private relay address works like Google.
+  r = await call({ firebaseIdToken: token({ uid: 'a-1', email: 'x7k2@privaterelay.appleid.com', emailVerified: true, provider: 'apple.com' }), name: 'Tara', gender: 'female' });
+  assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(r.json.isNewUser, true);
+
   // Phone and password tokens belong to their own routes; bad tokens are refused.
   r = await call({ firebaseIdToken: token({ uid: 'p-1', phone: '+910000000009', provider: 'phone' }), name: 'Pia' });
   assert.equal(r.status, 400);

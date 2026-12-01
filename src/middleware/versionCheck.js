@@ -13,7 +13,12 @@ const compareVersions = (v1, v2) => {
   return 0;
 };
 
+// Callers that are not the app: Apple's App Store Server Notifications carry no app version (1 Dec 2026). They
+// are proved by Apple's signature instead (routes/subscription.js).
+const NOT_THE_APP = new Set(['/subscription/apple/notifications']);
+
 const versionCheck = (req, res, next) => {
+  if (NOT_THE_APP.has(req.path)) return next();
   const appVersion = req.headers['x-app-version'];
 
   // No version header = old app that doesn't send it

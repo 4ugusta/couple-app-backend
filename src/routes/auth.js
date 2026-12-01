@@ -274,7 +274,9 @@ router.post('/firebase-phone', [
 // that account to the real owner's Google sign-in would hand the squatter a working password into it (security
 // review, 30 Nov 2026). Those people sign in with their password instead. New people are asked for a name and
 // gender, as with phone sign-up.
-const SOCIAL_PROVIDERS = ['google.com', 'facebook.com'];
+// Apple joined on 1 Dec 2026 for the iPhone app (App Review asks for it next to Google). Apple verifies every
+// email it hands over, including its private relay addresses, so it follows Google's linking rule.
+const SOCIAL_PROVIDERS = ['google.com', 'facebook.com', 'apple.com'];
 router.post('/firebase-social', [
   body('firebaseIdToken').isString().isLength({ min: 20 }).withMessage('Firebase token is required'),
   body('name').optional().trim().isLength({ min: 2, max: 60 }),
@@ -360,7 +362,7 @@ router.post('/firebase-social', [
 // env var (and redeploying) turns it on for every installed app, with no app update.
 router.get('/providers', (req, res) => {
   res.set('Cache-Control', 'public, max-age=300');
-  res.json({ google: true, facebook: process.env.FACEBOOK_LOGIN === 'on' });
+  res.json({ google: true, apple: true, facebook: process.env.FACEBOOK_LOGIN === 'on' });
 });
 
 // Refresh token
