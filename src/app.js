@@ -2,6 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
+const path = require('path');
 const http = require('http');
 
 const connectDB = require('./config/database');
@@ -49,6 +50,9 @@ app.use(cors());
 app.use(express.json({ limit: '64kb' }));
 
 app.use(express.urlencoded({ extended: true }));
+
+// Pictures the app shows (the date idea cards). Files never change under a name, so caches may keep them.
+app.use('/media', express.static(path.join(__dirname, 'public'), { maxAge: '30d', immutable: true, index: false }));
 
 // Health check
 app.get('/health', (req, res) => {

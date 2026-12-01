@@ -53,6 +53,7 @@ const typeDefs = `#graphql
   enum ConnectionType {
     partner
     close_friend
+    family
   }
 
   enum ConnectionStatus {

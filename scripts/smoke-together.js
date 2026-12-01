@@ -35,6 +35,10 @@ const mongoose = require('mongoose');
   r = await call(a, 'POST', '/api/together/notes', {}); assert.equal(r.status, 400);
   r = await call(m, 'GET', '/api/together'); assert.equal(r.json.note.text, 'Thinking of you');
   r = await call(a, 'GET', '/api/together/ideas?filter=apart'); assert.equal(r.status, 200); assert.ok(r.json.ideas.every((i) => i.kind === 'apart'));
+  // Every idea carries its picture, and the picture is served (1 Dec 2026).
+  assert.ok(r.json.ideas.every((i) => /^\/media\/ideas\/[a-z0-9-]+\.jpg$/.test(i.image)), 'every idea has a picture');
+  { const img = await fetch(base + r.json.ideas[0].image); assert.equal(img.status, 200); assert.match(img.headers.get('content-type'), /image\/jpeg/); assert.match(img.headers.get('cache-control') || '', /max-age=2592000/); }
+  { const missing = await fetch(base + '/media/ideas/nope.jpg'); assert.equal(missing.status, 404); }
   r = await call(a, 'POST', '/api/together/ideas/stargaze/like', { liked: true }); assert.equal(r.json.match, false);
   r = await call(m, 'POST', '/api/together/ideas/stargaze/like', { liked: true }); assert.equal(r.json.match, true);
   r = await call(m, 'POST', '/api/together/ideas/picnic/like', { liked: true });
@@ -86,6 +90,14 @@ const mongoose = require('mongoose');
   r = await call(c3, 'GET', '/api/connections/pending'); assert.equal(r.json.requests.length, 1);
   r = await call(c3, 'PUT', `/api/connections/${r.json.requests[0].id}/accept`); assert.equal(r.status, 200);
   r = await call(c4, 'GET', '/api/together'); assert.equal(r.status, 200); assert.equal(r.json.partner.name, 'Kabir');
+  // Family (1 Dec 2026): any number of them alongside a partner; the code redeemed as family makes a family request.
+  const c6 = await User.create({ name: 'Maa', phone: '+910000000006', isVerified: true });
+  r = await call(c6, 'POST', '/api/connections/redeem', { code, type: 'family' }); assert.equal(r.status, 201, JSON.stringify(r.json)); assert.equal(r.json.connection.type, 'family');
+  r = await call(c3, 'GET', '/api/connections/pending'); assert.equal(r.json.requests.length, 1); assert.equal(r.json.requests[0].type, 'family');
+  r = await call(c3, 'PUT', `/api/connections/${r.json.requests[0].id}/accept`); assert.equal(r.status, 200, 'family accepted while Kabir has a partner');
+  r = await call(c3, 'GET', '/api/connections'); assert.deepEqual(r.json.connections.map((x) => x.type).sort(), ['family', 'partner']);
+  r = await call(c6, 'GET', '/api/together'); assert.equal(r.status, 404, 'family get no couple space');
+  r = await call(c6, 'POST', '/api/connections/redeem', { code, type: 'cousin' }); assert.equal(r.status, 400, 'unknown types refused');
   const c5 = await User.create({ name: 'Guess', phone: '+910000000005', isVerified: true });
   for (let i = 0; i < 8; i++) { r = await call(c5, 'POST', '/api/connections/redeem', { code: 'QQQQQ' + i }); assert.equal(r.status, 404); }
   r = await call(c5, 'POST', '/api/connections/redeem', { code }); assert.equal(r.status, 429, 'ninth try in the hour is refused');

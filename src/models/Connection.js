@@ -13,7 +13,7 @@ const connectionSchema = new mongoose.Schema({
   },
   type: {
     type: String,
-    enum: ['partner', 'close_friend'],
+    enum: ['partner', 'close_friend', 'family'],
     required: true
   },
   status: {

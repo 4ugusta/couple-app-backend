@@ -514,7 +514,7 @@ const resolvers = {
         await sendPushNotification(
           targetUser.fcmToken,
           'New Connection Request',
-          `${user.name} wants to connect as your ${type === 'partner' ? 'partner' : 'close friend'}`,
+          `${user.name} wants to add you ${({ partner: 'as their partner', close_friend: 'as a close friend', family: 'as family' })[type] || 'on Pulse'}`,
           { type: 'connection_request', connectionId: connection._id.toString() }
         );
       }

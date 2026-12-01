@@ -31,4 +31,10 @@ const IDEAS = [
   ['letters-future', 'home', true, 30, 'Letters to next year', 'Write each other a letter to open on your next anniversary.'],
 ];
 
-module.exports = IDEAS.map(([id, kind, free, minutes, title, text]) => ({ id, kind, free, minutes, title, text }));
+// Each idea's picture (1 Dec 2026) lives in src/public/ideas/<id>.jpg and is served at /media/ideas/<id>.jpg.
+// An idea without a file gets no `image`, so the card falls back to text rather than a broken picture.
+const fs = require('fs');
+const path = require('path');
+const imageFor = (id) => (fs.existsSync(path.join(__dirname, '..', 'public', 'ideas', `${id}.jpg`)) ? `/media/ideas/${id}.jpg` : undefined);
+
+module.exports = IDEAS.map(([id, kind, free, minutes, title, text]) => ({ id, kind, free, minutes, title, text, image: imageFor(id) }));

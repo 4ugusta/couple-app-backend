@@ -91,6 +91,11 @@ router.get('/pending', auth, async (req, res) => {
 });
 
 // Send connection request
+// Who someone can be to you. Family and close friends work the same way (any number of them, each picks what
+// the other sees); only a partner is limited to one (1 Dec 2026: family added at Augusta's ask).
+const TYPES = ['partner', 'close_friend', 'family'];
+const asWhat = (type) => ({ partner: 'as their partner', close_friend: 'as a close friend', family: 'as family' })[type] || 'on Pulse';
+
 // One path for every pairing request, by search or by invite code: the same checks, the same notice.
 // Returns [status, body].
 async function createRequest(fromUser, userId, type) {
@@ -128,8 +133,8 @@ async function createRequest(fromUser, userId, type) {
   if (targetUser.fcmToken) {
     await sendPushNotification(
       targetUser.fcmToken,
-      'New Connection Request',
-      `${fromUser.name} wants to connect as your ${type === 'partner' ? 'partner' : 'close friend'}`,
+      'New connection request',
+      `${fromUser.name} wants to add you ${asWhat(type)}`,
       { type: 'connection_request', connectionId: connection._id.toString() }
     ).catch(() => {});
   }
@@ -138,7 +143,7 @@ async function createRequest(fromUser, userId, type) {
 
 router.post('/request', auth, [
   body('userId').isMongoId(),
-  body('type').isIn(['partner', 'close_friend'])
+  body('type').isIn(TYPES)
 ], async (req, res) => {
   try {
     const errors = validationResult(req);
@@ -188,7 +193,7 @@ const { viewerIp, tooMany, note, forgive } = require('../services/attempts');
 // Entering or scanning someone's code sends them a request; they still have to say yes.
 router.post('/redeem', auth, [
   body('code').isString().isLength({ min: 4, max: 20 }),
-  body('type').optional().isIn(['partner', 'close_friend'])
+  body('type').optional().isIn(TYPES)
 ], async (req, res) => {
   try {
     const errors = validationResult(req);
