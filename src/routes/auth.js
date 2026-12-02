@@ -464,7 +464,7 @@ router.put('/fcm-token', auth, [
   try {
     const { fcmToken } = req.body;
 
-    await User.findByIdAndUpdate(req.user._id, { fcmToken });
+    await User.findByIdAndUpdate(req.user._id, { fcmToken, fcmSilentOk: req.body.silentOk === true });
 
     res.json({ message: 'FCM token updated' });
   } catch (error) {

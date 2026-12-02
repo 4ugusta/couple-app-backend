@@ -6,6 +6,7 @@ const Connection = require('../models/Connection');
 const { auth } = require('../middleware/auth');
 const { checkFreeSlots, checkPremiumSlots } = require('../middleware/premium');
 const { sendToUsers } = require('../config/socket');
+const { sendDataNotification } = require('../services/push');
 const { cacheStatuses } = require('../middleware/cache');
 const { CacheService } = require('../services/cache');
 
@@ -378,6 +379,19 @@ async function notifyStatusChange(userId, status) {
         userName: user.name,
         status
       });
+
+      // A silent push to the partner, so the Us widget on their home screen shows the status while Pulse is
+      // closed (2 Dec 2026). Not awaited: setting a status must not wait on it.
+      const partnerIds = connections.filter(c => c.type === 'partner').map(conn => {
+        const isInitiator = conn.userId._id.toString() === userId.toString();
+        return isInitiator ? conn.connectedUserId._id : conn.userId._id;
+      });
+      if (partnerIds.length > 0) {
+        User.find({ _id: { $in: partnerIds }, fcmToken: { $ne: null }, fcmSilentOk: true }).select('fcmToken').lean()
+          .then(users => Promise.all(users.map(u => sendDataNotification(u.fcmToken,
+            { type: 'status', name: user.name || '', emoji: status.emoji || '', label: status.name || '' }))))
+          .catch(err => console.error('Status push error:', err.message));
+      }
     }
   } catch (error) {
     console.error('Error notifying status change:', error);

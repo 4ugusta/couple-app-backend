@@ -41,11 +41,12 @@ function moodOut(m) {
   return { key: m.key, label: MOOD_LABEL[m.key] || m.key, until: m.until, at: m.at };
 }
 
-async function tell(partnerId, event, payload, push) {
+async function tell(partnerId, event, payload, push, { silent = false } = {}) {
   sendToUser(partnerId.toString(), event, payload);
   if (!push) return;
-  const partner = await User.findById(partnerId).select('fcmToken').lean();
-  if (partner?.fcmToken) push(partner.fcmToken).catch(() => {});
+  const partner = await User.findById(partnerId).select('fcmToken fcmSilentOk').lean();
+  // A silent push goes only to app builds that ignore it in the foreground (see User.fcmSilentOk).
+  if (partner?.fcmToken && (!silent || partner.fcmSilentOk)) push(partner.fcmToken).catch(() => {});
 }
 
 // Everything the Us screen shows, in one call.
@@ -91,7 +92,9 @@ router.put('/mood', auth, [
     const mood = req.body.key ? { key: req.body.key, until: req.body.until ? new Date(req.body.until) : null, at: new Date() } : { key: null, until: null, at: new Date() };
     await User.updateOne({ _id: req.user._id }, { $set: { mood } });
     const out = moodOut(mood);
-    await tell(otherId(conn, req.user._id), 'mood:changed', { from: req.user._id, mood: out });
+    // A silent push too, so their widget shows the mood while Pulse is closed (2 Dec 2026).
+    await tell(otherId(conn, req.user._id), 'mood:changed', { from: req.user._id, mood: out }, (token) =>
+      sendDataNotification(token, { type: 'mood', name: req.user.name || '', label: out?.label || '' }), { silent: true });
     res.json({ mood: out });
   } catch (error) {
     console.error('Set mood error:', error);
@@ -136,7 +139,9 @@ router.post('/notes', auth, [
     const note = await Note.create({ connectionId: conn._id, from: req.user._id, text, doodle });
     const out = { text: note.text, doodle: note.doodle, at: note.createdAt, from: req.user._id };
     await tell(otherId(conn, req.user._id), 'note:new', out, (token) =>
-      sendPushNotification(token, `${req.user.name} left you a note`, text || 'A drawing, on your home screen.', { type: 'note' }));
+      // The data carries the note itself, so the home-screen widget shows it while Pulse is closed (2 Dec 2026).
+      sendPushNotification(token, `${req.user.name} left you a note`, text || 'A drawing, on your home screen.',
+        { type: 'note', name: req.user.name || '', text: text.slice(0, 300), doodle: doodle ? '1' : '0' }));
     res.status(201).json({ note: out });
   } catch (error) {
     console.error('Note error:', error);

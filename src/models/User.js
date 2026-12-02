@@ -118,6 +118,12 @@ const userSchema = new mongoose.Schema({
     type: String,
     default: null
   },
+  // True when the app that saved fcmToken ignores silent data pushes in the foreground (Pulse 2.2.0 build 15 on,
+  // 2 Dec 2026). Older builds turn every push into a banner, so they get no silent status or mood pushes.
+  fcmSilentOk: {
+    type: Boolean,
+    default: false
+  },
   firebaseUid: {
     type: String,
     unique: true,

@@ -140,7 +140,7 @@ router.post('/period/start', auth, [
     await CacheService.invalidateCycle(req.user._id.toString());
 
     // Notify users who can see cycle
-    await notifyCycleUpdate(req.user._id, cycle, cameEarly ? 'period_started_early' : 'period_started');
+    notifyCycleUpdate(req.user._id, cycle, cameEarly ? 'period_started_early' : 'period_started');
 
     const currentPhase = cycle.getCurrentPhase();
     const nextPeriod = cycle.getNextPeriod();
@@ -197,7 +197,7 @@ router.post('/period/end', auth, [
     await CacheService.invalidateCycle(req.user._id.toString());
 
     // Notify users who can see cycle
-    await notifyCycleUpdate(req.user._id, cycle, 'period_ended');
+    notifyCycleUpdate(req.user._id, cycle, 'period_ended');
 
     res.json({
       message: 'Period ended',
@@ -327,7 +327,7 @@ router.post('/period/log', auth, [
     await CacheService.invalidateCycle(req.user._id.toString());
 
     // Notify users who can see cycle
-    await notifyCycleUpdate(req.user._id, cycle, 'period_logged');
+    notifyCycleUpdate(req.user._id, cycle, 'period_logged');
 
     res.json({
       message: 'Period logged',
@@ -472,6 +472,7 @@ router.post('/symptom', auth, [
 
     // Invalidate cache
     await CacheService.invalidateCycle(req.user._id.toString());
+    liveCycleUpdate(cycle, 'symptom_logged');
 
     res.json({
       message: 'Symptom logged',
@@ -540,6 +541,7 @@ router.put('/settings', auth, [
 
     // Invalidate cache
     await CacheService.invalidateCycle(req.user._id.toString());
+    if (cycle) liveCycleUpdate(cycle, 'settings_changed');
 
     res.json({
       message: 'Settings updated',
@@ -615,7 +617,7 @@ router.put('/expected', auth, [
     await CacheService.invalidateCycle(req.user._id.toString());
 
     // Notify users who can see cycle
-    await notifyCycleUpdate(req.user._id, cycle, 'expected_period_set');
+    notifyCycleUpdate(req.user._id, cycle, 'expected_period_set');
 
     res.json({
       message: 'Expected period set',
@@ -805,7 +807,16 @@ router.get('/user/:userId', auth, async (req, res) => {
   }
 });
 
-// Helper function to notify users about cycle updates
+// A live refresh for the people she shares with, with no notification or push: for changes too small to announce
+// (a symptom, a cycle length). Their open Cycle screen reloads on it (2 Dec 2026).
+function liveCycleUpdate(cycle, type) {
+  for (const id of cycle.shareWith || []) {
+    sendToUser(id.toString(), 'cycle:update', { userId: cycle.userId.toString(), type, currentPhase: cycle.getCurrentPhase() });
+  }
+}
+
+// Helper function to notify users about cycle updates. Called without await since 2 Dec 2026: her own action
+// answered only after every partner's database note and push had gone, which made logging a period feel slow.
 async function notifyCycleUpdate(userId, cycle, type) {
   try {
     if (!cycle.shareWith || cycle.shareWith.length === 0) return;
