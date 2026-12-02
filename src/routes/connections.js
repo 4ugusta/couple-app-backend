@@ -2,6 +2,7 @@ const express = require('express');
 const { body, validationResult } = require('express-validator');
 const Connection = require('../models/Connection');
 const User = require('../models/User');
+const Cycle = require('../models/Cycle');
 const { auth } = require('../middleware/auth');
 const { sendToUser } = require('../config/socket');
 const { sendPushNotification } = require('../services/push');
@@ -9,6 +10,15 @@ const { cacheConnections } = require('../middleware/cache');
 const { CacheService } = require('../services/cache');
 
 const router = express.Router();
+
+// Ending a connection ends what each shared with the other: cycle and location sharing are consent given to that
+// person while connected. Without this, a removed or blocked partner kept getting her cycle updates (2 Dec 2026).
+async function stopSharingBetween(a, b) {
+  await Promise.all([
+    Cycle.updateMany({ userId: { $in: [a, b] } }, { $pull: { shareWith: { $in: [a, b] } } }),
+    User.updateMany({ _id: { $in: [a, b] } }, { $pull: { 'locationSharing.shareWith': { $in: [a, b] } } }),
+  ]);
+}
 
 // Get all connections (with caching)
 router.get('/', auth, cacheConnections, async (req, res) => {
@@ -378,6 +388,7 @@ router.delete('/:connectionId', auth, async (req, res) => {
     const otherUserIdForCache = connection.userId.toString() === req.user._id.toString()
       ? connection.connectedUserId.toString()
       : connection.userId.toString();
+    await stopSharingBetween(connection.userId, connection.connectedUserId);
     await CacheService.invalidateConnectionPair(req.user._id.toString(), otherUserIdForCache);
 
     // Notify other user
@@ -415,6 +426,7 @@ router.put('/:connectionId/block', auth, async (req, res) => {
 
     connection.status = 'blocked';
     await connection.save();
+    await stopSharingBetween(connection.userId, connection.connectedUserId);
 
     // Invalidate cache for both users
     const otherUserIdBlock = connection.userId.toString() === req.user._id.toString()

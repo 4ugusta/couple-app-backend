@@ -810,19 +810,41 @@ router.get('/user/:userId', auth, async (req, res) => {
 // A live refresh for the people she shares with, with no notification or push: for changes too small to announce
 // (a symptom, a cycle length). Their open Cycle screen reloads on it (2 Dec 2026).
 function liveCycleUpdate(cycle, type) {
-  for (const id of cycle.shareWith || []) {
-    sendToUser(id.toString(), 'cycle:update', { userId: cycle.userId.toString(), type, currentPhase: cycle.getCurrentPhase() });
-  }
+  connectedShareWith(cycle)
+    .then((ids) => {
+      for (const id of ids) {
+        sendToUser(id, 'cycle:update', { userId: cycle.userId.toString(), type, currentPhase: cycle.getCurrentPhase() });
+      }
+    })
+    .catch((e) => console.error('Live cycle update error:', e));
+}
+
+// The people in shareWith who are still connected to her. shareWith is not cleared by every path that ends a
+// connection (accounts removed before 2 Dec 2026 kept theirs), so nothing about her cycle goes out on the list alone.
+async function connectedShareWith(cycle) {
+  const shared = (cycle.shareWith || []).map((id) => id.toString());
+  if (shared.length === 0) return [];
+  const owner = cycle.userId;
+  const live = await Connection.find({
+    status: 'accepted',
+    $or: [
+      { userId: owner, connectedUserId: { $in: shared } },
+      { connectedUserId: owner, userId: { $in: shared } },
+    ],
+  }).select('userId connectedUserId').lean();
+  const ok = new Set(live.map((c) => (c.userId.toString() === owner.toString() ? c.connectedUserId : c.userId).toString()));
+  return shared.filter((id) => ok.has(id));
 }
 
 // Helper function to notify users about cycle updates. Called without await since 2 Dec 2026: her own action
 // answered only after every partner's database note and push had gone, which made logging a period feel slow.
 async function notifyCycleUpdate(userId, cycle, type) {
   try {
-    if (!cycle.shareWith || cycle.shareWith.length === 0) return;
+    const recipients = await connectedShareWith(cycle);
+    if (recipients.length === 0) return;
 
     const user = await User.findById(userId);
-    const sharedUsers = await User.find({ _id: { $in: cycle.shareWith } });
+    const sharedUsers = await User.find({ _id: { $in: recipients } });
 
     let title, message;
     const currentPhase = cycle.getCurrentPhase();
