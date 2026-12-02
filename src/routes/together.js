@@ -110,8 +110,10 @@ router.post('/heartbeat', auth, [
     if (!conn) return;
     const partnerId = otherId(conn, req.user._id);
     const beat = await Heartbeat.create({ connectionId: conn._id, from: req.user._id, pattern: req.body.pattern });
+    // FCM rejects a data key named `from` ("Invalid data payload key: from"), so the push names it `sender`.
+    // The socket event keeps `from`; the app reads only type, name and pattern from the push (2 Dec 2026).
     await tell(partnerId, 'heartbeat', { from: req.user._id, pattern: beat.pattern, at: beat.createdAt }, (token) =>
-      sendDataNotification(token, { type: 'heartbeat', from: String(req.user._id), name: req.user.name || '', pattern: beat.pattern.join(',') }));
+      sendDataNotification(token, { type: 'heartbeat', sender: String(req.user._id), name: req.user.name || '', pattern: beat.pattern.join(',') }));
     res.status(201).json({ sent: true, at: beat.createdAt });
   } catch (error) {
     console.error('Heartbeat error:', error);
