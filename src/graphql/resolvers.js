@@ -7,6 +7,7 @@ const Location = require('../models/Location');
 const { CacheService } = require('../services/cache');
 const { sendToUser, sendToUsers } = require('../config/socket');
 const { sendPushNotification } = require('../services/push');
+const { findPerson } = require('../services/people');
 const { GraphQLError } = require('graphql');
 
 // Helper to check authentication
@@ -87,24 +88,9 @@ const resolvers = {
         throw new GraphQLError('Please provide phone or email to search');
       }
 
-      const searchQuery = {};
-      if (phone) {
-        const cleanPhone = phone.replace(/[\s\-\(\)]/g, '');
-        if (cleanPhone.startsWith('+')) {
-          searchQuery.phone = cleanPhone;
-        } else {
-          searchQuery.phone = { $regex: cleanPhone + '$' };
-        }
-      }
-      if (email) searchQuery.email = email.toLowerCase();
-
-      const foundUser = await User.findOne(searchQuery).select('name avatar phone email');
-
-      if (!foundUser || foundUser._id.toString() === user._id.toString()) {
-        return null;
-      }
-
-      return foundUser;
+      const found = await findPerson(user, { phone, email });
+      if (found.status === 429) throw new GraphQLError(found.error);
+      return found.user || null;
     },
 
     // Connection queries
@@ -604,7 +590,10 @@ const resolvers = {
 
       const connection = await Connection.findOneAndDelete({
         _id: connectionId,
-        $or: [{ userId: user._id }, { connectedUserId: user._id }]
+        $and: [
+          { $or: [{ userId: user._id }, { connectedUserId: user._id }] },
+          { $or: [{ status: { $ne: 'blocked' } }, { blockedBy: user._id }] }
+        ]
       });
 
       if (!connection) {
@@ -634,8 +623,11 @@ const resolvers = {
         throw new GraphQLError('Connection not found');
       }
 
-      connection.status = 'blocked';
-      await connection.save();
+      if (connection.status !== 'blocked') {
+        connection.status = 'blocked';
+        connection.blockedBy = user._id;
+        await connection.save();
+      }
 
       const otherUserId = connection.userId.toString() === user._id.toString()
         ? connection.connectedUserId.toString()

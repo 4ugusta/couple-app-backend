@@ -92,13 +92,6 @@ const cacheLocationSharing = cacheMiddleware(
 /**
  * Cache user search results
  */
-const cacheUserSearch = cacheMiddleware(
-  (req) => {
-    const query = req.query.phone || req.query.email || '';
-    return `search:${Buffer.from(query).toString('base64')}`;
-  },
-  TTL.SEARCH
-);
 
 /**
  * Cache specific user profile by ID
@@ -116,6 +109,5 @@ module.exports = {
   cacheNotifications,
   cacheCycle,
   cacheLocationSharing,
-  cacheUserSearch,
   cacheUserById,
 };

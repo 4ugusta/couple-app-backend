@@ -8,13 +8,16 @@ const { sendToUser } = require('../config/socket');
 const { sendPushNotification } = require('../services/push');
 const { cacheConnections } = require('../middleware/cache');
 const { CacheService } = require('../services/cache');
+const { between } = require('../services/people');
+const { Trip } = require('../models/Together');
 
 const router = express.Router();
 
 // Ending a connection ends what each shared with the other: cycle and location sharing are consent given to that
 // person while connected. Without this, a removed or blocked partner kept getting her cycle updates (2 Dec 2026).
-async function stopSharingBetween(a, b) {
+async function stopSharingBetween(a, b, connectionId) {
   await Promise.all([
+    Trip.updateMany({ connectionId, endedAt: null }, { $set: { endedAt: new Date() } }),
     Cycle.updateMany({ userId: { $in: [a, b] } }, { $pull: { shareWith: { $in: [a, b] } } }),
     User.updateMany({ _id: { $in: [a, b] } }, { $pull: { 'locationSharing.shareWith': { $in: [a, b] } } }),
   ]);
@@ -112,21 +115,23 @@ async function createRequest(fromUser, userId, type) {
   if (userId === fromUser._id.toString()) return [400, { error: 'Cannot connect with yourself' }];
   const targetUser = await User.findById(userId);
   if (!targetUser) return [404, { error: 'User not found' }];
-  const existingConnection = await Connection.findOne({
-    $or: [
-      { userId: fromUser._id, connectedUserId: userId },
-      { userId: userId, connectedUserId: fromUser._id }
-    ]
-  });
-  if (existingConnection) {
-    if (existingConnection.status === 'accepted') return [400, { error: 'Already connected' }];
-    if (existingConnection.status === 'pending') return [400, { error: 'Request already pending' }];
-    if (existingConnection.status === 'blocked') return [400, { error: 'Cannot connect with this user' }];
+  // There can be one each way, so look at both.
+  const existing = await Connection.find(between(fromUser._id, userId));
+  const has = (status) => existing.some((c) => c.status === status);
+  if (has('blocked')) return [400, { error: 'Cannot connect with this user' }];
+  if (has('accepted')) return [400, { error: 'Already connected' }];
+  if (has('pending')) return [400, { error: 'Request already pending' }];
+  // "Not now" is not forever (26 Dec 2026: a second request used to fail for good). The person who was asked may
+  // ask back at once; the one who asked waits a day.
+  const refused = existing.filter((c) => c.status === 'rejected');
+  if (refused.some((c) => c.userId.equals(fromUser._id) && Date.now() - c.updatedAt < 24 * 60 * 60 * 1000)) {
+    return [400, { error: 'They said not now. You can ask again tomorrow.' }];
   }
   if (type === 'partner') {
     if (await Connection.hasPartner(fromUser._id)) return [400, { error: 'You already have a partner' }];
     if (await Connection.hasPartner(userId)) return [400, { error: 'This user already has a partner' }];
   }
+  if (refused.length) await Connection.deleteMany({ _id: { $in: refused.map((c) => c._id) }, status: 'rejected' });
   const connection = await Connection.create({
     userId: fromUser._id,
     connectedUserId: userId,
@@ -367,16 +372,32 @@ router.put('/:connectionId/nickname', auth, [
   }
 });
 
-// Remove connection
+// The people you blocked.
+router.get('/blocked', auth, async (req, res) => {
+  try {
+    const rows = await Connection.find({ status: 'blocked', blockedBy: req.user._id }).populate('userId connectedUserId', 'name avatar');
+    res.json({
+      blocked: rows.map((c) => {
+        const other = c.userId?._id.equals(req.user._id) ? c.connectedUserId : c.userId;
+        return { id: c._id, user: { id: other?._id, name: other?.name || 'Deleted account', avatar: other?.avatar || null } };
+      })
+    });
+  } catch (error) {
+    console.error('Get blocked error:', error);
+    res.status(500).json({ error: 'Failed to get blocked people' });
+  }
+});
+
+// Remove connection. For someone you blocked this lifts the block; the blocked person cannot.
 router.delete('/:connectionId', auth, async (req, res) => {
   try {
     const { connectionId } = req.params;
 
     const connection = await Connection.findOneAndDelete({
       _id: connectionId,
-      $or: [
-        { userId: req.user._id },
-        { connectedUserId: req.user._id }
+      $and: [
+        { $or: [{ userId: req.user._id }, { connectedUserId: req.user._id }] },
+        { $or: [{ status: { $ne: 'blocked' } }, { blockedBy: req.user._id }] }
       ]
     });
 
@@ -388,8 +409,11 @@ router.delete('/:connectionId', auth, async (req, res) => {
     const otherUserIdForCache = connection.userId.toString() === req.user._id.toString()
       ? connection.connectedUserId.toString()
       : connection.userId.toString();
-    await stopSharingBetween(connection.userId, connection.connectedUserId);
+    await stopSharingBetween(connection.userId, connection.connectedUserId, connection._id);
     await CacheService.invalidateConnectionPair(req.user._id.toString(), otherUserIdForCache);
+
+    // Lifting a block tells nobody.
+    if (connection.status === 'blocked') return res.json({ message: 'Block lifted' });
 
     // Notify other user
     const otherUserId = connection.userId.toString() === req.user._id.toString()
@@ -424,15 +448,20 @@ router.put('/:connectionId/block', auth, async (req, res) => {
       return res.status(404).json({ error: 'Connection not found' });
     }
 
+    // Whoever blocked first keeps it: blocking back must not let the other person lift it.
+    if (connection.status === 'blocked') return res.json({ message: 'User blocked' });
     connection.status = 'blocked';
+    connection.blockedBy = req.user._id;
     await connection.save();
-    await stopSharingBetween(connection.userId, connection.connectedUserId);
+    await stopSharingBetween(connection.userId, connection.connectedUserId, connection._id);
 
     // Invalidate cache for both users
     const otherUserIdBlock = connection.userId.toString() === req.user._id.toString()
       ? connection.connectedUserId.toString()
       : connection.userId.toString();
     await CacheService.invalidateConnectionPair(req.user._id.toString(), otherUserIdBlock);
+    // The other phone drops the connection, exactly as when someone is removed. It is not told about the block.
+    sendToUser(otherUserIdBlock, 'connection:removed', { connectionId: connection._id });
 
     res.json({ message: 'User blocked' });
   } catch (error) {

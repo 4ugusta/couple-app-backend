@@ -31,6 +31,12 @@ const connectionSchema = new mongoose.Schema({
     ref: 'User',
     required: true
   },
+  // Who blocked. Only they see it on their blocked list, and only they can lift it.
+  blockedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null
+  },
   // The day the two of them got together, set by either person. Drives days together,
   // milestones and Our story (plan v4). Null until someone sets it.
   togetherSince: {

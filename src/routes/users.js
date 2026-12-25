@@ -1,55 +1,20 @@
 const express = require('express');
-const { body, query, validationResult } = require('express-validator');
+const { body } = require('express-validator');
+const mongoose = require('mongoose');
 const User = require('../models/User');
+const Connection = require('../models/Connection');
+const { findPerson, between } = require('../services/people');
+const { tooMany, note } = require('../services/attempts');
 const { auth } = require('../middleware/auth');
-const { cacheUserSearch, cacheUserById } = require('../middleware/cache');
+const { cacheUserById } = require('../middleware/cache');
 
 const router = express.Router();
 
-// Search users by phone number
-router.get('/search', auth, cacheUserSearch, [
-  query('phone').optional(),
-  query('email').optional().isEmail()
-], async (req, res) => {
+// Find someone by their whole phone number or email. Not cached: every search counts against the limit.
+router.get('/search', auth, async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ errors: errors.array() });
-    }
-
-    const { phone, email } = req.query;
-
-    if (!phone && !email) {
-      return res.status(400).json({ error: 'Please provide phone or email to search' });
-    }
-
-    const searchQuery = {};
-    if (phone) {
-      // Normalize phone number - remove spaces, dashes, and handle country code variations
-      const cleanPhone = phone.replace(/[\s\-\(\)]/g, '');
-
-      if (cleanPhone.startsWith('+')) {
-        // Phone already has country code, search exact match
-        searchQuery.phone = cleanPhone;
-      } else {
-        // Phone without country code - search using regex to match ending digits
-        // This matches phones ending with the provided digits
-        searchQuery.phone = { $regex: cleanPhone + '$' };
-      }
-    }
-    if (email) searchQuery.email = email.toLowerCase();
-
-    const user = await User.findOne(searchQuery).select('name avatar phone email');
-
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-
-    // Don't return own profile
-    if (user._id.toString() === req.user._id.toString()) {
-      return res.status(400).json({ error: 'Cannot search for yourself' });
-    }
-
+    const { status, error, user } = await findPerson(req.user, req.query);
+    if (error) return res.status(status).json({ error });
     res.json({ user });
   } catch (error) {
     console.error('Search user error:', error);
@@ -58,7 +23,20 @@ router.get('/search', auth, cacheUserSearch, [
 });
 
 // Get user profile by ID (for connected users only)
-router.get('/:userId', auth, cacheUserById, async (req, res) => {
+const connectedOnly = async (req, res, next) => {
+  const { userId } = req.params;
+  try {
+    if (mongoose.isValidObjectId(userId)) {
+      if (req.user._id.equals(userId)) return next();
+      if (await Connection.exists({ ...between(req.user._id, userId), status: 'accepted' })) return next();
+    }
+    res.status(404).json({ error: 'User not found' });
+  } catch (error) {
+    console.error('Get user error:', error);
+    res.status(500).json({ error: 'Failed to get user' });
+  }
+};
+router.get('/:userId', auth, connectedOnly, cacheUserById, async (req, res) => {
   try {
     const { userId } = req.params;
 
@@ -117,8 +95,11 @@ router.post('/check-contacts', auth, [
       return res.json({ users: [] });
     }
 
-    // Limit to 100 phones per request
-    const limitedPhones = phones.slice(0, 100);
+    // 100 numbers a request and 10 requests an hour, so an address book fits and a list of every number does not.
+    const key = `check-contacts:${req.user._id}`;
+    if (tooMany(key, 10)) return res.status(429).json({ error: 'Too many tries. Wait an hour, then try again.' });
+    note(key);
+    const limitedPhones = phones.filter((p) => typeof p === 'string').slice(0, 100);
 
     const users = await User.find({
       phone: { $in: limitedPhones },
