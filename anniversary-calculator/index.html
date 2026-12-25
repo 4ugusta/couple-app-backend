@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anniversary calculator: does your first day count?</title>
+<meta name="description" content="Anniversary calculator for couples: how long you've been together, your next round day, months that are too short, and which hours you share across time zones.">
+<link rel="canonical" href="https://pulse.4ugusta.dev/anniversary-calculator/">
+<link rel="icon" type="image/png" sizes="48x48" href="../icon-48.png">
+<link rel="icon" type="image/png" sizes="192x192" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Pulse">
+<meta property="og:url" content="https://pulse.4ugusta.dev/anniversary-calculator/">
+<meta property="og:title" content="Anniversary calculator: does your first day count?">
+<meta property="og:description" content="Anniversary calculator for couples: how long you've been together, your next round day, months that are too short, and which hours you share across time zones.">
+<meta property="og:image" content="https://pulse.4ugusta.dev/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+@font-face{font-family:"Funnel Display";src:url(../FunnelDisplay-Variable.ttf);font-weight:300 800;font-display:swap}
+@font-face{font-family:"Funnel Sans";src:url(../FunnelSans-Variable.ttf);font-weight:300 800;font-display:swap}
+:root{color-scheme:light dark;
+--bg:light-dark(oklch(.995 .003 280),oklch(.17 .018 285));--tint:light-dark(oklch(.955 .013 285),oklch(.215 .022 285));
+--ink:light-dark(oklch(.24 .035 285),oklch(.94 .01 285));--sub:light-dark(oklch(.47 .03 285),oklch(.75 .02 285));
+--line:light-dark(oklch(.3 .04 285 / .14),oklch(.95 .01 285 / .14));--red:oklch(.5 .2 14);--deep:oklch(.27 .09 300);
+--on:oklch(.985 .008 14);--link:light-dark(oklch(.48 .19 14),oklch(.78 .12 14))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.55 "Funnel Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Funnel Display",system-ui,sans-serif;line-height:1.08;margin:0;text-wrap:balance;font-weight:700;letter-spacing:-.015em}
+h1{font-size:clamp(38px,5.4vw,60px)}h2{font-size:clamp(29px,3.6vw,42px)}h3{font-size:21px;letter-spacing:0}
+p{margin:0;max-width:62ch}a{color:var(--link)}img{display:block;max-width:100%;height:auto}
+.in{max-width:1160px;margin:0 auto;padding-inline:20px}
+.btn{display:inline-flex;align-items:center;min-height:52px;padding:0 26px;border-radius:6px;font-weight:600;font-size:18px;text-decoration:none;background:var(--on);color:oklch(.42 .18 14)}
+.btn:hover{background:oklch(.94 .03 14)}:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+header{background:var(--red);color:var(--on)}
+nav{display:flex;align-items:center;gap:26px;padding-block:18px}nav a{color:inherit;text-decoration:none;padding:10px 0}nav a:hover{text-decoration:underline}
+.logo{display:flex;align-items:center;gap:10px;font:700 22px "Funnel Display",sans-serif;margin-right:auto}
+.hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:48px;align-items:center;padding-block:36px 72px}
+.hero p{font-size:20px;line-height:1.5;margin:22px 0 30px;max-width:44ch}.hero small{display:block;margin-top:16px;font-size:15px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:20px;position:relative}
+.ph{border-radius:34px;padding:8px;background:oklch(.2 .05 300);box-shadow:0 1px 2px oklch(.2 .1 0 / .25),0 8px 18px oklch(.2 .1 0 / .22),0 24px 48px oklch(.2 .1 0 / .2)}
+.sc{border-radius:26px;background:var(--deep);aspect-ratio:9/17;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:26px 12px 22px;text-align:center}
+.sc b{font:600 19px/1.2 "Funnel Display",sans-serif}.sc span{font-size:15px;line-height:1.35;min-height:2.7em;display:block}
+.beat{width:min(124px,78%);aspect-ratio:1;border-radius:50%;border:0;background:var(--red);color:var(--on);display:grid;place-items:center;padding:0;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer;transition:transform .12s ease-out,background .12s,box-shadow .2s;box-shadow:0 0 0 0 oklch(.7 .19 14 / .4)}
+.beat svg{width:46%;pointer-events:none}div.beat{cursor:default;background:oklch(.36 .1 300)}
+.beat.on{transform:scale(1.1);background:oklch(.63 .23 18);box-shadow:0 0 0 14px oklch(.7 .19 14 / .28)}
+section{padding-block:84px}.tint{background:var(--tint)}
+.head{display:grid;gap:14px;margin-bottom:44px}.head p{color:var(--sub);font-size:19px}
+.feats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px}
+.feats figure{margin:0;display:grid;grid-template-rows:subgrid;grid-row:span 3;gap:12px}.feats figcaption{display:contents}.feats p{color:var(--sub)}.feats .shot{margin-top:16px}
+.shot{border-radius:22px;outline:1px solid var(--line);overflow:hidden;box-shadow:0 1px 2px oklch(.3 .05 285 / .08),0 10px 24px oklch(.3 .05 285 / .1)}
+.dates{list-style:none;margin:0;padding:0;columns:2;column-gap:64px}
+.dates li{break-inside:avoid;padding:18px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 20px;align-items:baseline}
+.dates span{color:var(--sub);font-size:16px;font-variant-numeric:tabular-nums}.dates p{grid-column:1/-1;color:var(--sub);font-size:17px}
+table{width:100%;border-collapse:collapse;table-layout:fixed}thead th:first-child{width:56%}th,td{text-align:left;padding:15px 16px 15px 0;border-bottom:1px solid var(--line);vertical-align:baseline}
+thead th{font:600 20px "Funnel Display",sans-serif}tbody th{font-weight:400}td{font-variant-numeric:tabular-nums}
+details{border-bottom:1px solid var(--line)}summary::-webkit-details-marker{display:none}summary::after{content:"";width:11px;height:11px;flex:none;border:solid currentColor;border-width:0 2px 2px 0;rotate:45deg;translate:-4px -3px}details[open] summary::after{rotate:225deg;translate:-4px 3px}
+summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:20px;cursor:pointer;padding:19px 0;font:600 19px/1.3 "Funnel Display",sans-serif}details p{padding:0 0 22px;color:var(--sub);max-width:68ch}
+.end{background:var(--red);color:var(--on)}.end .in{display:flex;flex-wrap:wrap;gap:28px;align-items:center;justify-content:space-between}
+footer{background:var(--deep);color:oklch(.9 .02 300);font-size:16px}footer .in{display:flex;flex-wrap:wrap;gap:12px 30px;padding-block:32px}footer a{color:inherit;padding:6px 0}footer span{margin-right:auto}
+@media(max-width:980px){.feats{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:22px;margin-inline:-20px;padding:0 20px 28px;scroll-padding-inline:20px}.feats figure{flex:0 0 270px;scroll-snap-align:start;display:flex;flex-direction:column}.feats .shot{margin-top:auto}}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr);gap:36px;padding-block:20px 56px}nav a:not(.logo){display:none}.pair{max-width:440px;gap:14px}
+.dates{columns:1}section{padding-block:60px}.end .in{display:grid}.end .btn{justify-self:start}}
+@media(max-width:480px){th,td{padding-right:8px;font-size:16px}thead th{font-size:17px}thead th:first-child{width:50%}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.beat{transition:none}.beat.on{transform:none}}
+.sky{background:linear-gradient(in oklch 180deg,oklch(.25 .08 285),oklch(.36 .12 310) 70%,oklch(.45 .15 350))}
+.sky .top{padding-block:36px 64px}.sky .top>p{font-size:20px;line-height:1.5;margin:20px 0 36px;max-width:58ch}.sky h1{max-width:17ch}
+.tool{background:var(--bg);color:var(--ink);border-radius:16px;padding:24px 28px 28px;box-shadow:0 1px 2px oklch(.2 .1 300 / .25),0 10px 28px oklch(.2 .1 300 / .25)}
+legend{font:600 19px "Funnel Display",sans-serif;padding:0;margin-bottom:10px}.tool label{font-size:15px;color:var(--sub);display:grid;gap:5px}
+select{font:400 17px "Funnel Sans",sans-serif;color:var(--ink);background:var(--bg);border:1px solid light-dark(oklch(.3 .04 285 / .45),oklch(.95 .01 285 / .4));border-radius:6px;min-height:46px;padding:0 10px;width:100%}
+.ans{margin:18px 0 20px}.ans h2{font-size:clamp(25px,3vw,34px);margin-bottom:8px}.ans p{color:var(--sub)}
+.sky .top>p{max-width:60ch}.sky h1{max-width:26ch}
+.put{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 20px}
+.put input{font:400 17px "Funnel Sans",sans-serif;color:var(--ink);background:var(--bg);border:1px solid light-dark(oklch(.3 .04 285 / .45),oklch(.95 .01 285 / .4));border-radius:6px;min-height:46px;padding:0 10px;width:100%;min-width:0}
+.ans{margin:26px 0 22px}.ans h2{font-size:clamp(34px,5vw,54px);margin-bottom:6px;font-variant-numeric:tabular-nums}.ans p{font-size:18px;max-width:none}
+.eg{font-size:15px;color:var(--sub);margin:12px 0 0}
+.next{width:100%;border-collapse:collapse;font-size:17px}.next caption{text-align:left;font:600 19px "Funnel Display",sans-serif;padding-bottom:6px}
+.next th,.next td{text-align:left;font-weight:400;padding:11px 0;border-top:1px solid var(--line)}.next th{font-weight:600;width:38%}.next td:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--sub)}
+#apart{margin:20px 0 0}
+.gap thead th{width:auto}.gap thead th:nth-child(1){width:16%}.gap thead th:nth-child(2){width:40%}.gap td,.gap thead th{font-variant-numeric:tabular-nums}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:28px 56px}.two h3{margin-bottom:8px}
+@media(max-width:860px){.put{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}}
+@media(max-width:620px){.put{grid-template-columns:1fr}.next tr{display:grid;grid-template-columns:1fr auto;border-top:1px solid var(--line);padding:11px 0;gap:2px 12px}.next th,.next td{border:0;padding:0;width:auto}.next th{grid-column:1/-1}
+.gap thead{display:none}.gap tr{display:grid;border-bottom:1px solid var(--line);padding:14px 0;gap:4px}.gap th,.gap td{border:0;padding:0}.gap tbody th{font:600 18px "Funnel Display",sans-serif}.gap td:nth-child(3)::before{content:"Same date for both: "}.gap td:nth-child(4)::before{content:"First midnight to last: "}.gap td:nth-child(2){color:var(--sub)}}
+</style>
+</head>
+<body>
+<header class="sky">
+<nav class="in" aria-label="Main"><a class="logo" href="../"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15.5" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2"/><path fill="currentColor" d="M17 25.5C9.6 19.7 8 16.700 8 13.900 8 11.200 10 9.300 12.500 9.300c1.900 0 3.500 1 4.500 2.700 1-1.700 2.600-2.700 4.500-2.700 2.500 0 4.500 1.900 4.500 4.600 0 2.800-1.600 5.800-9 11.600z"/></svg>Pulse</a><a href="#first">Your first day</a><a href="#zones">Two time zones</a></nav>
+<div class="in top"><h1>Anniversary calculator: does your first day count?</h1>
+<p>Anniversary calculator apps can disagree by a day if one of them counts the day you got together and the other doesn't. Pick whichever way you two do it.</p>
+<div class="tool"><div class="put"><label>The day you got together<input type="date" id="d" value="2024-08-31" min="1900-01-01"></label><label>Your first day is<select id="k"><option value="0">Day zero</option><option value="1">Day one</option></select></label><label>Where you are<select id="c1"><option value="">Here</option><option value="Pacific/Auckland">Auckland</option><option value="Asia/Bangkok">Bangkok</option><option value="Asia/Shanghai">Beijing</option><option value="Asia/Kolkata">Bengaluru</option><option value="Europe/Berlin">Berlin</option><option value="America/Bogota">Bogotá</option><option value="America/Argentina/Buenos_Aires">Buenos Aires</option><option value="Africa/Cairo">Cairo</option><option value="Africa/Johannesburg">Cape Town</option><option value="America/Chicago">Chicago</option><option value="Asia/Kolkata">Delhi</option><option value="America/Denver">Denver</option><option value="Asia/Dhaka">Dhaka</option><option value="Asia/Dubai">Dubai</option><option value="Europe/Dublin">Dublin</option><option value="Asia/Ho_Chi_Minh">Hanoi</option><option value="Asia/Hong_Kong">Hong Kong</option><option value="Pacific/Honolulu">Honolulu</option><option value="Europe/Istanbul">Istanbul</option><option value="Asia/Jakarta">Jakarta</option><option value="Asia/Karachi">Karachi</option><option value="Asia/Kathmandu">Kathmandu</option><option value="Africa/Lagos">Lagos</option><option value="Europe/Lisbon">Lisbon</option><option value="Europe/London">London</option><option value="America/Los_Angeles">Los Angeles</option><option value="Europe/Madrid">Madrid</option><option value="Asia/Manila">Manila</option><option value="Australia/Melbourne">Melbourne</option><option value="America/Mexico_City">Mexico City</option><option value="Asia/Kolkata">Mumbai</option><option value="Africa/Nairobi">Nairobi</option><option value="America/New_York">New York</option><option value="Europe/Paris">Paris</option><option value="Australia/Perth">Perth</option><option value="Asia/Riyadh">Riyadh</option><option value="Europe/Rome">Rome</option><option value="America/Sao_Paulo">São Paulo</option><option value="Asia/Seoul">Seoul</option><option value="Asia/Singapore">Singapore</option><option value="Australia/Sydney">Sydney</option><option value="Asia/Tokyo">Tokyo</option><option value="America/Toronto">Toronto</option><option value="America/Vancouver">Vancouver</option><option value="Europe/Warsaw">Warsaw</option></select></label><label>Where they are<select id="c2"><option value="">The same place</option><option value="Pacific/Auckland">Auckland</option><option value="Asia/Bangkok">Bangkok</option><option value="Asia/Shanghai">Beijing</option><option value="Asia/Kolkata">Bengaluru</option><option value="Europe/Berlin">Berlin</option><option value="America/Bogota">Bogotá</option><option value="America/Argentina/Buenos_Aires">Buenos Aires</option><option value="Africa/Cairo">Cairo</option><option value="Africa/Johannesburg">Cape Town</option><option value="America/Chicago">Chicago</option><option value="Asia/Kolkata">Delhi</option><option value="America/Denver">Denver</option><option value="Asia/Dhaka">Dhaka</option><option value="Asia/Dubai">Dubai</option><option value="Europe/Dublin">Dublin</option><option value="Asia/Ho_Chi_Minh">Hanoi</option><option value="Asia/Hong_Kong">Hong Kong</option><option value="Pacific/Honolulu">Honolulu</option><option value="Europe/Istanbul">Istanbul</option><option value="Asia/Jakarta">Jakarta</option><option value="Asia/Karachi">Karachi</option><option value="Asia/Kathmandu">Kathmandu</option><option value="Africa/Lagos">Lagos</option><option value="Europe/Lisbon">Lisbon</option><option value="Europe/London">London</option><option value="America/Los_Angeles">Los Angeles</option><option value="Europe/Madrid">Madrid</option><option value="Asia/Manila">Manila</option><option value="Australia/Melbourne">Melbourne</option><option value="America/Mexico_City">Mexico City</option><option value="Asia/Kolkata">Mumbai</option><option value="Africa/Nairobi">Nairobi</option><option value="America/New_York">New York</option><option value="Europe/Paris">Paris</option><option value="Australia/Perth">Perth</option><option value="Asia/Riyadh">Riyadh</option><option value="Europe/Rome">Rome</option><option value="America/Sao_Paulo">São Paulo</option><option value="Asia/Seoul">Seoul</option><option value="Asia/Singapore">Singapore</option><option value="Australia/Sydney">Sydney</option><option value="Asia/Tokyo">Tokyo</option><option value="America/Toronto">Toronto</option><option value="America/Vancouver">Vancouver</option><option value="Europe/Warsaw">Warsaw</option></select></label></div>
+<p class="eg" id="eg">This is an example. Put your own date in.</p>
+<div class="ans" role="status"><h2 id="sum">Pick the day you got together</h2><p id="len"></p></div>
+<table class="next"><caption>Coming up</caption><tbody id="rows"></tbody></table>
+<p id="apart"></p></div></div></header>
+<main>
+<section id="first"><div class="in"><div class="head"><h2>How long have we been together, and does day one count?</h2><p>If you got together on a Monday, then Tuesday is either one day together or day two, depending on who you ask.</p></div>
+<div class="two"><div><h3>Day zero</h3><p>Most date maths works this way. The day you got together is zero, the next day is one, and 100 days lands 100 days later, same as subtracting the dates in a spreadsheet.</p></div>
+<div><h3>Day one</h3><p>South Korean couples celebrate 100 days, and the day they got together is already number one. So the cake is due 99 days later, not 100.</p></div></div>
+<p style="margin-top:28px;max-width:62ch">Whichever you pick, the anniversary itself doesn't move. Only the number of days does.</p></div></section>
+<section class="tint" id="short"><div class="in"><div class="head"><h2>If you got together on the 29th, 30th or 31st</h2><p>Got together on a 31st? Then five months of the year skip you, and February skips the 30ths too. We counted the calendar, and about one date in twelve runs into this somewhere.</p></div>
+<div class="two"><div><h3>Short months</h3><p>We use the last day the month has got. So a couple from 31 August would have 30 September as their first month, then 31 October as their second.</p></div>
+<div><h3>29 February</h3><p>Same idea: it's the 28th most years, and the 29th when there is one. If 1 March feels more like yours, have that instead. Nobody's in charge of this.</p></div></div></div></section>
+<section id="zones"><div class="in"><div class="head"><h2>Your anniversary in two time zones</h2><p>When you live apart, one of you gets to the date first. Take the time difference away from 24 and you have the hours when it's your anniversary for both of you. Add it instead, and that's how long the whole thing lasts, from the first midnight to the last.</p></div>
+<table class="gap"><thead><tr><th scope="col">Difference</th><th scope="col">For example</th><th scope="col">Same date for both</th><th scope="col">First midnight to last</th></tr></thead><tbody><tr><th scope="row">1 hour</th><td>London and Paris</td><td>23 hours</td><td>25 hours</td></tr><tr><th scope="row">3 hours</th><td>New York and Los Angeles</td><td>21 hours</td><td>27 hours</td></tr><tr><th scope="row">5 hours</th><td>New York and London, most of the year</td><td>19 hours</td><td>29 hours</td></tr><tr><th scope="row">9 hours</th><td>London and Tokyo in winter</td><td>15 hours</td><td>33 hours</td></tr><tr><th scope="row">13 hours</th><td>New York and Manila in winter</td><td>11 hours</td><td>37 hours</td></tr><tr><th scope="row">16 hours</th><td>Los Angeles and Manila in winter</td><td>8 hours</td><td>40 hours</td></tr><tr><th scope="row">23 hours</th><td>Honolulu and Auckland, in Auckland's summer</td><td>1 hour</td><td>47 hours</td></tr></tbody></table>
+<p style="margin-top:24px;max-width:62ch">The shared hours always start at midnight for whoever is behind. In Los Angeles and Manila they run from midnight to 8:00 in Los Angeles, which is 16:00 to midnight in Manila. So one of you stays up late or gets up early for it. Looking for something to do on that call? Here are <a href="../long-distance-date-ideas/">eight long distance dates by time difference</a>.</p></div></section>
+<section class="tint"><div class="in"><div class="head" style="margin-bottom:28px"><h2>Something for the day itself</h2><p>Pulse is our couples app. Hold the heart and they feel your heartbeat on their phone, whatever the time is where they are. It's free on Android, and the iPhone version is waiting for Apple's review.</p></div><a class="btn" style="background:var(--red);color:var(--on)" href="https://play.google.com/store/apps/details?id=com.sars.couple_app">Get Pulse on Google Play</a></div></section>
+</main>
+<footer><div class="in"><span>Pulse is made by 4UGUSTA Systems Private Limited.</span><a href="../">Pulse home</a><a href="https://4ugusta.github.io/pulse-privacy/">Privacy</a></div></footer>
+<script>{
+const $=i=>document.getElementById(i),DAY=864e5,n=x=>x.toLocaleString("en-US");
+$("c1").options[0].value=Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC";
+const parts=(z,t)=>{const p={};for(const x of new Intl.DateTimeFormat("en-US",{timeZone:z,hourCycle:"h23",year:"numeric",month:"numeric",day:"numeric",hour:"numeric",minute:"numeric"}).formatToParts(t))p[x.type]=+x.value;return p};
+const day=z=>{const p=parts(z,new Date());return Date.UTC(p.year,p.month-1,p.day)};
+const off=(z,t)=>{const p=parts(z,new Date(t));return(Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute)-t)/6e4};
+const add=(s,m)=>{const d=new Date(s),y=d.getUTCFullYear(),k=d.getUTCMonth()+m;return Date.UTC(y,k,Math.min(d.getUTCDate(),new Date(Date.UTC(y,k+1,0)).getUTCDate()))};
+const long=t=>new Date(t).toLocaleDateString("en-GB",{timeZone:"UTC",weekday:"short",day:"numeric",month:"long",year:"numeric"}).replace(",","");
+const some=(x,w)=>n(x)+" "+w+(x===1?"":"s"),and=a=>a.length>1?a.slice(0,-1).join(", ")+" and "+a.at(-1):a[0];
+const nth=x=>n(x)+(x%100>10&&x%100<14?"th":["th","st","nd","rd"][x%10]||"th");
+const span=m=>{const h=Math.floor(m/60),r=m%60;return[h&&some(h,"hour"),r&&r+" minutes"].filter(Boolean).join(" ")};
+const clock=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+const at=i=>$(i).selectedIndex?"in "+$(i).selectedOptions[0].text:i==="c1"?"where you are":"there";
+const ROUND=[100,200,300,500,1000,1111,1500,2000,2222,2500,3000,3333,4000,5000,6000,7000,7777,8000,9000,10000,12345,15000,20000,25000,30000];
+function run(){
+const v=$("d").value,s=v?Date.parse(v+"T00:00Z"):NaN,z=$("c1").value,t=day(z),one=$("k").value==="1"?1:0;
+const bad=isNaN(s)?"Pick the day you got together":s>t?"That day hasn't come yet":new Date(s).getUTCFullYear()<1900?"Check the year":"";
+$("rows").parentElement.hidden=!!bad;$("apart").textContent="";
+if(bad){$("sum").textContent=bad;$("len").textContent="The calculator needs a date up to today.";return}
+const e=Math.round((t-s)/DAY);let m=0;while(add(s,m+1)<=t)m++;
+$("sum").textContent=one?"Day "+n(e+1):some(e,"day")+" together";
+const y=Math.floor(m/12),r=Math.round((t-add(s,m))/DAY),bits=[y&&some(y,"year"),m%12&&some(m%12,"month"),r&&some(r,"day")].filter(Boolean);
+$("len").textContent=(bits.length?"That's "+and(bits)+(e>=14?", or "+some(Math.floor(e/7),"week")+(e%7?" and "+some(e%7,"day"):""):""):"It starts today")+".";
+const L=[],yr=add(s,(y+1)*12);
+if((m+1)%12)L.push([some(m+1,"month"),add(s,m+1)]);
+L.push([nth(y+1)+" anniversary",yr]);
+ROUND.filter(x=>s+(x-one)*DAY>=t).slice(0,3).forEach(x=>L.push([one?"Day "+n(x):n(x)+" days",s+(x-one)*DAY]));
+L.sort((a,b)=>a[1]-b[1]);
+$("rows").innerHTML=L.map(([a,b])=>{const k=Math.round((b-t)/DAY);return`<tr><th scope="row">${a}</th><td>${long(b)}</td><td>${k?"in "+some(k,"day"):"today"}</td></tr>`}).join("");
+if(!$("c2").value){$("apart").textContent="Living apart? Pick their city and see when it's the same date for both of you.";return}
+const z2=$("c2").value,g=Math.round(off(z2,yr+DAY/2)-off(z,yr+DAY/2)),a=Math.abs(g),t2=day(z2);
+let w=g?`Your ${nth(y+1)} anniversary starts ${span(a)} ${g>0?"earlier":"later"} ${at("c2")} than ${at("c1")}. `:`Your ${nth(y+1)} anniversary starts at the same moment for both of you.`;
+if(g){const p=g>0?[0,1440-a]:[a,1440],q=g>0?[a,1440]:[0,1440-a];w+=a<1440?`It's the date for both of you for ${span(1440-a)}: ${clock(p[0])} to ${clock(p[1])} ${at("c1")}, which is ${clock(q[0])} to ${clock(q[1])} ${at("c2")}.`:"The two dates never overlap."}
+if(t2!==t)w+=` Right now it's already ${t2>t?"tomorrow "+at("c2"):"tomorrow for you"}, so ${t2>t?"their":"your"} count is one day ahead.`;
+$("apart").textContent=w}
+$("d").addEventListener("input",()=>{$("eg").hidden=true;run()});["k","c1","c2"].forEach(i=>$(i).addEventListener("change",run));run();
+}</script>
+</body></html>
