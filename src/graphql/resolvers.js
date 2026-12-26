@@ -441,13 +441,12 @@ const resolvers = {
     sendConnectionRequest: async (_, { userId, type }, context) => {
       const user = requireAuth(context);
 
-      if (userId === user._id.toString()) {
-        throw new GraphQLError('Cannot connect with yourself');
-      }
-
       const targetUser = await User.findById(userId);
       if (!targetUser) {
         throw new GraphQLError('User not found');
+      }
+      if (targetUser._id.equals(user._id)) {
+        throw new GraphQLError('Cannot connect with yourself');
       }
 
       const existingConnection = await Connection.findOne({

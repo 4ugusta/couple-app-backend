@@ -102,9 +102,10 @@ const asWhat = (type) => ({ partner: 'as their partner', close_friend: 'as a clo
 // One path for every pairing request, by search or by invite code: the same checks, the same notice.
 // Returns [status, body].
 async function createRequest(fromUser, userId, type) {
-  if (userId === fromUser._id.toString()) return [400, { error: 'Cannot connect with yourself' }];
   const targetUser = await User.findById(userId);
   if (!targetUser) return [404, { error: 'User not found' }];
+  userId = targetUser._id.toString(); // one spelling from here on: an id in capitals finds the same person
+  if (userId === fromUser._id.toString()) return [400, { error: 'Cannot connect with yourself' }];
   // There can be one each way, so look at both.
   const existing = await Connection.find(between(fromUser._id, userId));
   const has = (status) => existing.some((c) => c.status === status);

@@ -155,6 +155,11 @@ const check = (name, ok, got) => {
     if (last.json.connection) await call(chen, 'DELETE', `/connections/${last.json.connection.id}`);
   }
   check('sending and taking back over and over is stopped', last.status === 429, last);
+  // The same id written in capitals is the same person.
+  r = await call(chen, 'POST', '/connections/request', { userId: String(dia._id).toUpperCase(), type: 'family' });
+  check('writing the id another way does not start a new count', r.status === 429, r);
+  r = await call(dia, 'POST', '/connections/request', { userId: String(dia._id).toUpperCase(), type: 'family' });
+  check('you cannot connect with yourself, however the id is written', r.status === 400 && r.json.error === 'Cannot connect with yourself', r);
 
   await mongoose.connection.db.dropDatabase();
   console.log(failed ? `${failed} FAILED` : 'all passed');
