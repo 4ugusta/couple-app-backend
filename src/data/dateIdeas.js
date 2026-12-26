@@ -4,7 +4,7 @@ const IDEAS = [
   ['stargaze', 'apart', true, 30, 'Stargaze from two cities', 'Go outside at the same time and call while you find the same star.'],
   ['same-recipe', 'apart', false, 60, 'Cook the same recipe', 'Pick one dish, shop for it separately and cook it together on a video call.'],
   ['film-sync', 'apart', true, 120, 'Watch a film in sync', 'Press play on the count of three and keep a call open for the good parts.'],
-  ['playlist-swap', 'apart', true, 30, 'Swap playlists', 'Make each other ten songs that say how your week went, then listen on a walk.'],
+  ['playlist-swap', 'apart', true, 30, 'Swap playlists', 'Pick ten songs for each other that say how your week went, then listen on a walk.'],
   ['letter', 'apart', true, 45, 'Write a real letter', 'Paper, a pen and a stamp. Post it the same day and guess when it arrives.'],
   ['sunrise-call', 'apart', true, 20, 'Sunrise call', 'Wake up early together and watch the sky change from two windows.'],
   ['museum-online', 'apart', true, 60, 'Walk a museum online', 'Pick a museum with a virtual tour and choose your favourite room.'],
