@@ -5,6 +5,8 @@ const connectDB = async () => {
     const conn = await mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/couple-app');
     console.log(`MongoDB Connected: ${conn.connection.host}`);
 
+    await require('../services/connections').ownOldBlocks();
+
     // Seed default statuses if they don't exist
     const Status = require('../models/Status');
     const defaultStatuses = [

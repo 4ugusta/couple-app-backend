@@ -8,6 +8,7 @@ const { CacheService } = require('../services/cache');
 const { sendToUser, sendToUsers } = require('../config/socket');
 const { sendPushNotification } = require('../services/push');
 const { findPerson } = require('../services/people');
+const { block, remove } = require('../services/connections');
 const { GraphQLError } = require('graphql');
 
 // Helper to check authentication
@@ -578,6 +579,7 @@ const resolvers = {
       }
 
       connection.status = 'rejected';
+      connection.refusedAt = new Date();
       await connection.save();
 
       await CacheService.invalidateConnectionPair(user._id.toString(), connection.userId.toString());
@@ -587,54 +589,13 @@ const resolvers = {
 
     removeConnection: async (_, { connectionId }, context) => {
       const user = requireAuth(context);
-
-      const connection = await Connection.findOneAndDelete({
-        _id: connectionId,
-        $and: [
-          { $or: [{ userId: user._id }, { connectedUserId: user._id }] },
-          { $or: [{ status: { $ne: 'blocked' } }, { blockedBy: user._id }] }
-        ]
-      });
-
-      if (!connection) {
-        throw new GraphQLError('Connection not found');
-      }
-
-      const otherUserId = connection.userId.toString() === user._id.toString()
-        ? connection.connectedUserId.toString()
-        : connection.userId.toString();
-
-      await CacheService.invalidateConnectionPair(user._id.toString(), otherUserId);
-
-      sendToUser(otherUserId, 'connection:removed', { connectionId: connection._id });
-
+      if (!await remove(user._id, connectionId)) throw new GraphQLError('Connection not found');
       return true;
     },
 
     blockConnection: async (_, { connectionId }, context) => {
       const user = requireAuth(context);
-
-      const connection = await Connection.findOne({
-        _id: connectionId,
-        $or: [{ userId: user._id }, { connectedUserId: user._id }]
-      });
-
-      if (!connection) {
-        throw new GraphQLError('Connection not found');
-      }
-
-      if (connection.status !== 'blocked') {
-        connection.status = 'blocked';
-        connection.blockedBy = user._id;
-        await connection.save();
-      }
-
-      const otherUserId = connection.userId.toString() === user._id.toString()
-        ? connection.connectedUserId.toString()
-        : connection.userId.toString();
-
-      await CacheService.invalidateConnectionPair(user._id.toString(), otherUserId);
-
+      if (!await block(user._id, connectionId)) throw new GraphQLError('Connection not found');
       return true;
     },
 

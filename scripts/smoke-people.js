@@ -74,6 +74,13 @@ const check = (name, ok, got) => {
   check('Asha says not now', r.status === 200, r);
   r = await call(ben, 'POST', '/connections/request', { userId: asha._id, type: 'partner' });
   check('Ben is told to wait a day', r.status === 400 && /tomorrow/.test(r.json.error), r);
+  // The wait must hold against taking the refused request away, and against blocking and lifting the block.
+  r = await call(ben, 'DELETE', `/connections/${id}`);
+  check('Ben cannot take away a refused request', r.status === 404, r);
+  await call(ben, 'PUT', `/connections/${id}/block`, {});
+  await call(ben, 'DELETE', `/connections/${id}`);
+  r = await call(ben, 'POST', '/connections/request', { userId: asha._id, type: 'partner' });
+  check('Ben still waits after blocking and unblocking', r.status === 400 && /tomorrow/.test(r.json.error), r);
   r = await call(asha, 'POST', '/connections/request', { userId: ben._id, type: 'partner' });
   check('Asha, who said not now, may ask at once', r.status === 201, r);
   id = r.json.connection.id;
@@ -96,19 +103,58 @@ const check = (name, ok, got) => {
   check('Ben is not told', r.json.blocked?.length === 0, r);
   r = await call(ben, 'DELETE', `/connections/${id}`);
   check('Ben cannot lift the block', r.status === 404, r);
-  r = await call(ben, 'PUT', `/connections/${id}/block`, {});
-  r = await call(ben, 'DELETE', `/connections/${id}`);
-  check('nor by blocking back first', r.status === 404, r);
+  await call(ben, 'PUT', `/connections/${id}/block`, {});
+  await call(ben, 'DELETE', `/connections/${id}`);
+  r = await call(asha, 'GET', '/connections/blocked');
+  check('nor by blocking back and lifting that', r.json.blocked?.length === 1, r);
+  await call(ben, 'PUT', `/connections/${id}/block`, {});
   r = await call(ben, 'POST', '/connections/request', { userId: asha._id, type: 'close_friend' });
   check('Ben cannot ask again', r.status === 400, r);
   r = await find(ben, 'phone=%2B919000000001');
   check('Ben cannot find her', r.status === 404, r);
+  r = await call(ben, 'POST', '/users/check-contacts', { phones: ['+919000000001', '+6581234567'] });
+  check('the contact check leaves her out too', r.json.users?.length === 1 && r.json.users[0].name === 'Chen', r);
+  // Ben blocked back above. Each block stands until the person who made it lifts it.
   r = await call(asha, 'DELETE', `/connections/${id}`);
   check('Asha unblocks him', r.status === 200, r);
+  r = await call(asha, 'POST', '/connections/request', { userId: ben._id, type: 'close_friend' });
+  check('Ben\'s own block still holds', r.status === 400, r);
+  r = await call(asha, 'DELETE', `/connections/${id}`);
+  check('and Asha cannot lift his', r.status === 404, r);
+  r = await call(ben, 'GET', '/connections/blocked');
+  check('Asha is on his list', r.json.blocked?.length === 1 && r.json.blocked[0].user.name === 'Asha', r);
+  r = await call(ben, 'DELETE', `/connections/${id}`);
+  check('Ben lifts his own', r.status === 200, r);
   r = await call(ben, 'POST', '/connections/request', { userId: asha._id, type: 'close_friend' });
   check('and he can ask again', r.status === 201, r);
   r = await call(asha, 'PUT', `/connections/${r.json.connection?.id}/block`, {});
   check('a request can be blocked too', r.status === 200, r);
+
+  // Blocks saved before each block had an owner: one with the old single owner, one with none.
+  const oldBlock = async (a, b, extra) => (await Connection.collection.insertOne({ userId: a._id, connectedUserId: b._id, initiatedBy: a._id, type: 'family', status: 'blocked', createdAt: new Date(), updatedAt: new Date(), ...extra })).insertedId;
+  const owned = await oldBlock(asha, chen, { blockedBy: asha._id });
+  const unowned = await oldBlock(asha, dia, {});
+  await call(chen, 'PUT', `/connections/${owned}/block`, {});
+  await call(chen, 'DELETE', `/connections/${owned}`);
+  check('an old block cannot be claimed and lifted before the owners are filled in', await Connection.countDocuments({ _id: owned, status: 'blocked' }) === 1);
+  const { ownOldBlocks } = require('../src/services/connections');
+  await ownOldBlocks();
+  await ownOldBlocks(); // running it at every start changes nothing more
+  await call(chen, 'PUT', `/connections/${owned}/block`, {});
+  await call(chen, 'DELETE', `/connections/${owned}`);
+  r = await call(asha, 'GET', '/connections/blocked');
+  check('the old owner keeps the block, and can see it', r.json.blocked?.some((b) => b.user.name === 'Chen'), r);
+  r = await call(asha, 'DELETE', `/connections/${owned}`);
+  check('and can lift it', r.status === 200 && await Connection.countDocuments({ _id: owned }) === 0, r);
+  await call(dia, 'DELETE', `/connections/${unowned}`);
+  check('with no known owner, one person alone cannot end the block', await Connection.countDocuments({ _id: unowned, status: 'blocked' }) === 1);
+
+  // Taking a waiting request back and sending it again must not ring someone's phone all day.
+  for (let i = 0; i < 6; i++) {
+    last = await call(chen, 'POST', '/connections/request', { userId: dia._id, type: 'family' });
+    if (last.json.connection) await call(chen, 'DELETE', `/connections/${last.json.connection.id}`);
+  }
+  check('sending and taking back over and over is stopped', last.status === 429, last);
 
   await mongoose.connection.db.dropDatabase();
   console.log(failed ? `${failed} FAILED` : 'all passed');

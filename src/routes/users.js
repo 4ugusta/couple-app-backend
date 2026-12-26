@@ -106,7 +106,15 @@ router.post('/check-contacts', auth, [
       _id: { $ne: req.user._id }
     }).select('name avatar phone');
 
-    res.json({ users });
+    // The same rule as search: someone who blocked you, or whom you blocked, is not found.
+    const ids = users.map((u) => u._id);
+    const blocked = await Connection.find({
+      status: 'blocked',
+      $or: [{ userId: req.user._id, connectedUserId: { $in: ids } }, { connectedUserId: req.user._id, userId: { $in: ids } }]
+    }).select('userId connectedUserId');
+    const hidden = new Set(blocked.flatMap((c) => [String(c.userId), String(c.connectedUserId)]));
+
+    res.json({ users: users.filter((u) => !hidden.has(String(u._id))) });
   } catch (error) {
     console.error('Check contacts error:', error);
     res.status(500).json({ error: 'Failed to check contacts' });

@@ -31,10 +31,14 @@ const connectionSchema = new mongoose.Schema({
     ref: 'User',
     required: true
   },
-  // Who blocked. Only they see it on their blocked list, and only they can lift it.
-  blockedBy: {
+  // Who blocked: either person or both. Each sees only their own block and can lift only that one.
+  blockers: [{
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'User',
+    ref: 'User'
+  }],
+  // When the person who was asked said "not now". The one who asked waits a day from here.
+  refusedAt: {
+    type: Date,
     default: null
   },
   // The day the two of them got together, set by either person. Drives days together,
