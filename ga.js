@@ -11,5 +11,12 @@
   window.dataLayer = window.dataLayer || [];
   window.gtag = function () { window.dataLayer.push(arguments); };
   window.gtag("js", new Date());
-  window.gtag("config", id, { allow_google_signals: false, allow_ad_personalization_signals: false, send_page_view: !(me.dataset.gaManual === "true") });
+  // The address recorded never carries the part after #: a page may keep private state there
+  // (the Pulse games page packs a person's answers into the link it shares).
+  window.gtag("config", id, {
+    page_location: location.href.split("#")[0],
+    allow_google_signals: false,
+    allow_ad_personalization_signals: false,
+    send_page_view: !(me.dataset.gaManual === "true"),
+  });
 })();
